@@ -14,6 +14,13 @@ import 'package:pulsepath/controllers/map_navigation_controller.dart';
 import 'package:pulsepath/data/workout_history_repository.dart';
 
 import 'start_draft_guard_test.dart' show uid, draft;
+import 'support/load_ui_fonts.dart';
+
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:pulsepath/ui/app_theme.dart';
 
 SavedRoute ride({List<LatLng>? points, List<int> starts = const []}) =>
     SavedRoute(
@@ -35,6 +42,7 @@ SavedRoute ride({List<LatLng>? points, List<int> starts = const []}) =>
     );
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadUiFonts);
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     WorkoutHistoryRepository.resetInstancesForTesting();
@@ -187,4 +195,46 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets('Replay review visual layout on a narrow phone', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const key = Key('replay-preview');
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          theme: pulsePathTheme(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showWorkoutReplaySheet(
+                  context,
+                  ride(starts: [2]),
+                  owner: 'owner',
+                ),
+                child: const Text('Повтор'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Повтор'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.runAsync(() async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(key),
+      );
+      final image = await boundary.toImage(pixelRatio: 1);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      await Directory('build/qa').create(recursive: true);
+      await File('build/qa/workout-replay.png')
+          .writeAsBytes(bytes!.buffer.asUint8List());
+      image.dispose();
+    });
+    await tester.pumpWidget(const SizedBox());
+  });
 }
