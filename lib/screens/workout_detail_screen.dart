@@ -6,6 +6,9 @@ import '../widgets/activity_trail_layer.dart';
 import '../widgets/workout_analytics.dart';
 import '../widgets/workout_comparison.dart';
 import '../models/workout_details.dart';
+import '../data/user_scope.dart';
+import '../services/workout_replay_navigation.dart';
+import '../widgets/workout_replay_sheet.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -27,11 +30,12 @@ class WorkoutDetailScreen extends StatelessWidget {
   final WorkoutRecord workout;
   final List<String> highlights;
 
-  const WorkoutDetailScreen({
+  final String? _owner;
+  WorkoutDetailScreen({
     super.key,
     required this.workout,
     this.highlights = const [],
-  });
+  }) : _owner = UserScope.currentUserId();
 
   @override
   Widget build(BuildContext context) {
@@ -76,6 +80,45 @@ class WorkoutDetailScreen extends StatelessWidget {
             RidePulseView(
               route: workout.route,
               onExpandMap: () => _openMap(context),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Ещё раз по знакомому пути',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        WorkoutReplayNavigation.hasTrack(workout.route)
+                            ? 'Прежний трек и новая тренировка. Результат этой поездки останется в истории.'
+                            : 'У этой тренировки нет пригодного GPS-трека для повтора. Статистика остаётся доступной.',
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        icon: const Icon(Icons.replay),
+                        label: const Text('Повторить тренировку'),
+                        onPressed:
+                            WorkoutReplayNavigation.hasTrack(workout.route)
+                            ? () => showWorkoutReplaySheet(
+                                context,
+                                workout.route,
+                                owner: _owner,
+                              )
+                            : null,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
             if (highlights.isNotEmpty)
               Card(

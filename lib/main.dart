@@ -13,6 +13,7 @@ import 'services/presence_service.dart';
 import 'models/shared_route.dart';
 import 'services/group_ride_service.dart';
 import 'services/group_workout_navigation.dart';
+import 'services/workout_replay_navigation.dart';
 import 'screens/clubs_screen.dart';
 import 'services/club_service.dart';
 import 'widgets/group_ride_result_sheet.dart';
@@ -815,6 +816,7 @@ class _PulsePathMapScreenState extends _MapScreenStateBase
     // Подставляем технику по умолчанию (is_active == true) для HUD предзапуска.
     _navigationController.initPreRideVehicle();
     GroupWorkoutNavigation.instance.addListener(_onGroupPreparationRequested);
+    WorkoutReplayNavigation.instance.attach(this, _prepareWorkoutReplay);
     // Сообщество: друзья и их живые позиции на карте (Realtime).
     _navigationController.startFriendsTracking();
     // Чат: счётчик непрочитанных + живая доставка (бейдж в дровере).
@@ -1049,6 +1051,7 @@ class _PulsePathMapScreenState extends _MapScreenStateBase
     final listener = _chatListener;
     if (listener != null) _chatService.unsubscribe(listener);
     PushService.instance.detach();
+    WorkoutReplayNavigation.instance.detach(this);
     GroupWorkoutNavigation.instance.removeListener(
       _onGroupPreparationRequested,
     );

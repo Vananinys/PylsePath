@@ -10,6 +10,8 @@ Flutter-приложение для карт, маршрутов, записи �
 
 Локальная кастомизация интерфейса: `lib/ui/app_style.dart`, `lib/ui/app_appearance.dart` (атомарное сохранение и миграция старой темы), `lib/screens/interface_style_screen.dart` (предпросмотр и применение). Общий вход — `customization_screen.dart`; темы подключены к приложению, тренировкам и чатам. Стили не меняют профиль, приватность или данные записи.
 
+Развитие продукта — `docs/PRODUCT_STAGES_RU.md`. Повтор из деталей истории: `workout_replay_sheet.dart`, `workout_replay_navigation.dart`, `utils/replay_track.dart`, `MapNavigationController.prepareReplayRoute`; основная карта открывает подготовку без запуска записи и без добавления копии в историю/закладки.
+
 | Функция | Где начать изучение |
 |---|---|
 | Запуск, основная карта, переходы между разделами | `lib/main.dart`, `lib/src/map_screen/`, `lib/controllers/map_navigation_controller.dart` |

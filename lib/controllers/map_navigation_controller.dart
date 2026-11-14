@@ -1,4 +1,5 @@
 import '../services/laboratory_motion_source.dart';
+import '../utils/replay_track.dart';
 import '../services/lab_access.dart';
 import '../data/laboratory_store.dart';
 import '../services/usage_statistics.dart';
@@ -2394,7 +2395,29 @@ class MapNavigationController extends ChangeNotifier {
   }
 
   // Загрузка сохранённого маршрута
-  void loadSavedRoute(SavedRoute route) {
+  bool prepareReplayRoute(SavedRoute route) {
+    if (_disposed ||
+        !_hasCurrentOwner ||
+        _hasSession ||
+        _isSavingWorkout ||
+        _startGuardBusy ||
+        !hasReplayTrack(route))
+      return false;
+    final mode = switch (route.activityType) {
+      ActivityType.hiking => SportMode.walking,
+      ActivityType.running => SportMode.running,
+      ActivityType.briskWalking => SportMode.briskWalking,
+      ActivityType.nordicWalking => SportMode.nordicWalking,
+      ActivityType.trekking => SportMode.trekking,
+      ActivityType.trailRunning => SportMode.trailRunning,
+      _ => SportMode.vehicle,
+    };
+    setSportMode(mode);
+    loadSavedRoute(route, bookmarked: false);
+    return true;
+  }
+
+  void loadSavedRoute(SavedRoute route, {bool bookmarked = true}) {
     routeNotice = 'Сохранённый маршрут доступен без сети. Перестроение по дорогам требует интернет.';
     _preserveTrack = true;
     _resetDeviation();
@@ -2432,7 +2455,7 @@ class MapNavigationController extends ChangeNotifier {
               1000
         : route.distanceKm;
     _routeDurationMin = _routeDistanceKm! / _selectedActivity.avgSpeedKmH * 60;
-    _isBookmarked = true;
+    _isBookmarked = bookmarked;
     _isNavigating = false;
     _isFollowingUser = false;
     _autoRotateMap = false;

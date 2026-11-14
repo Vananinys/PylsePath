@@ -2,6 +2,24 @@ part of '../../main.dart';
 
 /// Поиск, маршруты, сохранение/шаринг, форматтеры для шторки маршрута.
 mixin _RouteActionsMixin on _MapScreenStateBase {
+  String? _prepareWorkoutReplay(SavedRoute route) {
+    if (!mounted || !_isForeground || _isScreenLocked)
+      return 'Откройте и разблокируйте карту, затем повторите.';
+    if (!_navigationController.prepareReplayRoute(route)) {
+      return 'Сначала сохраните текущую тренировку. Её запись не изменена.';
+    }
+    widget.settings.setSportMode(_navigationController.sportMode);
+    _searchFocusNode.unfocus();
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    setState(() {
+      _preRideGroupRoomId = null;
+      _isPreRideOpen = true;
+      _isChoosingRoute = false;
+    });
+    _fitRoute();
+    return null;
+  }
+
   Future<LatLng> _locateForPlace() async {
     bool usable(GpsSignal signal) =>
         signal.updatedAt != null &&
