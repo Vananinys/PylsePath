@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+
+import 'dart:convert';
+
+import 'app_style.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Appearance is local to this installation and never changes profile privacy.
@@ -8,6 +13,10 @@ class AppAppearance extends ChangeNotifier {
   static const preferenceKey = 'interface_theme_mode_v1';
   ThemeMode _mode = ThemeMode.system;
   ThemeMode get mode => _mode;
+  static const styleKey = 'interface_style_v2';
+  AppStyle _style = const AppStyle();
+  AppStyle get style => _style;
+  Future<void> _writes = Future.value();
 
   Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
@@ -16,16 +25,40 @@ class AppAppearance extends ChangeNotifier {
             .where((mode) => mode.name == preferences.getString(preferenceKey))
             .firstOrNull ??
         ThemeMode.system;
+    _style = const AppStyle();
+    try {
+      final row = jsonDecode(
+        preferences.getString(styleKey) ?? '{}',
+      ) as Map<String, dynamic>;
+      _style = AppStyle.fromJson(row);
+      _mode =
+          ThemeMode.values.where((v) => v.name == row['mode']).firstOrNull ??
+          _mode;
+    } catch (_) {
+      /* Preserve damaged settings and use readable defaults. */
+    }
     notifyListeners();
   }
 
   Future<void> setMode(ThemeMode mode) async {
-    final preferences = await SharedPreferences.getInstance();
-    if (!await preferences.setString(preferenceKey, mode.name)) {
-      throw StateError('Не удалось сохранить тему');
-    }
-    _mode = mode;
-    notifyListeners();
+    await apply(mode, _style);
+  }
+
+  Future<void> apply(ThemeMode mode, AppStyle style) {
+    final write = _writes.then((_) async {
+      final preferences = await SharedPreferences.getInstance();
+      if (!await preferences.setString(
+        styleKey,
+        jsonEncode({...style.toJson(), 'mode': mode.name}),
+      )) {
+        throw StateError('Не удалось сохранить тему');
+      }
+      _mode = mode;
+      _style = style;
+      notifyListeners();
+    });
+    _writes = write.catchError((Object _) {});
+    return write;
   }
 }
 

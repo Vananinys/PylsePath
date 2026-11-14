@@ -2,6 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../ui/app_appearance.dart';
+
 class ChatMessageText extends StatefulWidget {
   const ChatMessageText({super.key, required this.text, required this.color});
   final String text;
@@ -85,8 +87,14 @@ class _ChatMessageTextState extends State<ChatMessageText> {
   }
 
   @override
-  Widget build(BuildContext context) => Text.rich(
-    TextSpan(children: _spans),
-    style: TextStyle(fontSize: 15, color: widget.color),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: AppAppearance.instance,
+    builder: (context, _) => Text.rich(
+      TextSpan(children: _spans),
+      style: TextStyle(
+        fontSize: AppAppearance.instance.style.chatText,
+        color: widget.color,
+      ),
+    ),
   );
 }

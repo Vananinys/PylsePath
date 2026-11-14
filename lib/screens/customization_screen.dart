@@ -5,6 +5,7 @@ import 'navigation_preferences_screen.dart';
 import 'profile_screen.dart';
 import 'trail_appearance_screen.dart';
 import 'owned_trail_style_screen.dart';
+import 'interface_style_screen.dart';
 
 /// One entry point for the existing appearance editors; their storage stays intact.
 class CustomizationScreen extends StatelessWidget {
@@ -25,6 +26,16 @@ class CustomizationScreen extends StatelessWidget {
         const SizedBox(height: 8),
         const Text('Оформление профиля, следов и карты — в одном месте.'),
         const SizedBox(height: 20),
+        _tile(
+          context,
+          Icons.dashboard_customize_outlined,
+          'Ваш PulsePath',
+          'Готовые стили, палитры, AMOLED, тренировки и переписка',
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const InterfaceStyleScreen()),
+          ),
+        ),
         _tile(
           context,
           Icons.auto_awesome,

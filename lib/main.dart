@@ -254,8 +254,12 @@ class _PulsePathAppState extends State<PulsePathApp> {
       title: AppVariant.name,
       debugShowCheckedModeBanner: false,
       themeMode: AppAppearance.instance.mode,
-      theme: pulsePathTheme(),
-      darkTheme: pulsePathTheme(brightness: Brightness.dark),
+      theme: pulsePathTheme(style: AppAppearance.instance.style),
+      darkTheme: pulsePathTheme(brightness: Brightness.dark, style: AppAppearance.instance.style),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: MediaQuery.disableAnimationsOf(context) || AppAppearance.instance.style.reduceMotion),
+        child: child!,
+      ),
       home: AppUpdateGate(
         child: AuthGate(
           authedChild: PulsePathMapScreen(

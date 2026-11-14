@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../ui/app_appearance.dart';
+import '../ui/app_style.dart';
+
 import '../controllers/map_navigation_controller.dart';
 import '../data/saved_routes_repository.dart';
 import '../models/gps_signal.dart';
@@ -61,6 +64,13 @@ class WorkoutStatsBottomSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AppAppearance.instance,
+      builder: (context, _) => _build(context),
+    );
+  }
+
+  Widget _build(BuildContext context) {
     if (expanded) return _buildExpandedContent(context);
     final c = controller;
     if (!c.isWorkoutActive && !c.isWorkoutPaused)
@@ -659,7 +669,10 @@ class WorkoutStatsBottomSheet extends StatelessWidget {
           child: Text(
             value,
             style: TextStyle(
-              fontSize: large ? 25 : 14,
+              fontSize: large ? (_focused(label) ? 32 : 25) : 14,
+              color: large && _focused(label)
+                  ? Theme.of(context).colorScheme.primary
+                  : null,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -673,6 +686,14 @@ class WorkoutStatsBottomSheet extends StatelessWidget {
       ],
     ),
   );
+
+  bool _focused(String label) =>
+      label ==
+      switch (AppAppearance.instance.style.focus) {
+        WorkoutFocus.speed => 'км/ч',
+        WorkoutFocus.distance => 'км',
+        WorkoutFocus.time => 'время',
+      };
 
   void _expand(BuildContext context) => showModalBottomSheet<void>(
     context: context,

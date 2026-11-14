@@ -7,6 +7,7 @@ import 'package:flutter_map/flutter_map.dart';
 
 import '../models/route_step.dart';
 import '../services/weather_service.dart';
+import '../ui/app_appearance.dart';
 
 class MapWeatherPill extends StatelessWidget {
   const MapWeatherPill({
@@ -21,7 +22,14 @@ class MapWeatherPill extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: AppAppearance.instance,
+    builder: (context, _) => AppAppearance.instance.style.weather
+        ? _weather(context)
+        : const SizedBox.shrink(),
+  );
+
+  Widget _weather(BuildContext context) => Material(
     elevation: 2,
     color: Theme.of(context).colorScheme.surface,
     borderRadius: BorderRadius.circular(18),

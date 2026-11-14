@@ -5,6 +5,7 @@ import '../data/chat_local_store.dart';
 import '../data/user_scope.dart';
 import '../utils/ride_id.dart';
 import '../widgets/chat_photo.dart';
+import '../ui/app_appearance.dart';
 import '../utils/chat_route_observer.dart';
 import '../models/chat_media_draft.dart';
 import '../widgets/chat_media_composer.dart';
@@ -53,6 +54,10 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen>
     with WidgetsBindingObserver, RouteAware {
+  void _styleChanged() {
+    if (mounted) setState(() {});
+  }
+
   bool _routeVisible = true;
 
   @override
@@ -189,6 +194,7 @@ class _ChatScreenState extends State<ChatScreen>
   @override
   void initState() {
     super.initState();
+    AppAppearance.instance.addListener(_styleChanged);
     // Сообщаем глобальным уведомлениям, что этот диалог открыт на экране:
     // баннер «новое сообщение» для него показываться не будет.
     ChatService.openChatFriendId = widget.friend.id;
@@ -226,6 +232,7 @@ class _ChatScreenState extends State<ChatScreen>
 
   @override
   void dispose() {
+    AppAppearance.instance.removeListener(_styleChanged);
     chatRouteObserver.unsubscribe(this);
     _activityTimer?.cancel();
     unawaited(PresenceService.instance.setChatState(widget.friend.id, 'idle'));
@@ -1218,7 +1225,12 @@ class _ChatScreenState extends State<ChatScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLowest,
+      backgroundColor: AppAppearance.instance.style.chatTint
+          ? Color.alphaBlend(
+              Theme.of(context).colorScheme.primary.withValues(alpha: .035),
+              Theme.of(context).colorScheme.surfaceContainerLowest,
+            )
+          : Theme.of(context).colorScheme.surface,
       appBar: AppBar(
         actions: [
           PopupMenuButton<String>(
@@ -1632,10 +1644,12 @@ class _ChatScreenState extends State<ChatScreen>
     final colors = Theme.of(context).colorScheme;
     final bubbleColor = message.isStickerOnly
         ? Colors.transparent
-        : isMine
+        : isMine && AppAppearance.instance.style.chatTint
         ? colors.primaryContainer
         : colors.surfaceContainerHigh;
-    final textColor = isMine ? colors.onPrimaryContainer : colors.onSurface;
+    final textColor = isMine && AppAppearance.instance.style.chatTint
+        ? colors.onPrimaryContainer
+        : colors.onSurface;
     final grouped = groupedWithNewer || groupedWithOlder;
     final albumFailed =
         album?.any((item) => item.delivery == MessageDelivery.failed) ?? false;

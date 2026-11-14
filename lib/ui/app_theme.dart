@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import 'app_style.dart';
+
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 
 abstract final class AppMotion {
@@ -12,21 +15,33 @@ abstract final class AppMotion {
       : const Duration(milliseconds: 280);
 }
 
-ThemeData pulsePathTheme({Brightness brightness = Brightness.light}) {
+ThemeData pulsePathTheme({
+  Brightness brightness = Brightness.light,
+  AppStyle style = const AppStyle(),
+}) {
   final dark = brightness == Brightness.dark;
   final colors = ColorScheme.fromSeed(
-    seedColor: const Color(0xFF196B62),
+    seedColor: style.palette.color,
     brightness: brightness,
-  );
+  ).copyWith(surface: dark && style.amoled ? Colors.black : null);
   const radius = BorderRadius.all(Radius.circular(20));
   return ThemeData(
     useMaterial3: true,
+    visualDensity: style.compact
+        ? VisualDensity.compact
+        : VisualDensity.standard,
     colorScheme: colors,
-    scaffoldBackgroundColor: dark
+    scaffoldBackgroundColor: dark && style.amoled
+        ? Colors.black
+        : dark
         ? const Color(0xFF101816)
         : const Color(0xFFF7F9F8),
     appBarTheme: AppBarTheme(
-      backgroundColor: dark ? const Color(0xFF101816) : const Color(0xFFF7F9F8),
+      backgroundColor: dark && style.amoled
+          ? Colors.black
+          : dark
+          ? const Color(0xFF101816)
+          : const Color(0xFFF7F9F8),
       foregroundColor: colors.onSurface,
       surfaceTintColor: Colors.transparent,
       centerTitle: false,

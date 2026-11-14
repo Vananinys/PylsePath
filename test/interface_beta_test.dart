@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -178,9 +179,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(AppAppearance.instance.mode, ThemeMode.dark);
     expect(
-      (await SharedPreferences.getInstance()).getString(
-        AppAppearance.preferenceKey,
-      ),
+      jsonDecode(
+        (await SharedPreferences.getInstance()).getString(
+          AppAppearance.styleKey,
+        )!,
+      )['mode'],
       'dark',
     );
   });

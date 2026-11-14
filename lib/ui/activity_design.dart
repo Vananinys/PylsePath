@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app_appearance.dart';
+
 /// Shared visual language for planning, training and equipment.
 class ActivityDesign extends StatelessWidget {
   const ActivityDesign({super.key, required this.builder});
@@ -11,10 +13,14 @@ class ActivityDesign extends StatelessWidget {
     final dark = base.brightness == Brightness.dark;
     final colors =
         ColorScheme.fromSeed(
-          seedColor: const Color(0xFF196B62),
+          seedColor: AppAppearance.instance.style.palette.color,
           brightness: base.brightness,
         ).copyWith(
-          surface: dark ? const Color(0xFF151D1C) : Colors.white,
+          surface: dark && AppAppearance.instance.style.amoled
+              ? Colors.black
+              : dark
+              ? const Color(0xFF151D1C)
+              : Colors.white,
           surfaceContainerLow: dark
               ? const Color(0xFF1C2624)
               : const Color(0xFFF2F6F5),
@@ -28,7 +34,9 @@ class ActivityDesign extends StatelessWidget {
     );
     final theme = base.copyWith(
       colorScheme: colors,
-      scaffoldBackgroundColor: dark
+      scaffoldBackgroundColor: dark && AppAppearance.instance.style.amoled
+          ? Colors.black
+          : dark
           ? const Color(0xFF101816)
           : const Color(0xFFF7F9F8),
       textTheme: base.textTheme
@@ -49,7 +57,9 @@ class ActivityDesign extends StatelessWidget {
           )
           .apply(bodyColor: colors.onSurface, displayColor: colors.onSurface),
       appBarTheme: base.appBarTheme.copyWith(
-        backgroundColor: dark
+        backgroundColor: dark && AppAppearance.instance.style.amoled
+            ? Colors.black
+            : dark
             ? const Color(0xFF101816)
             : const Color(0xFFF7F9F8),
         foregroundColor: colors.onSurface,
