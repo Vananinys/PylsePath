@@ -3,11 +3,10 @@ import 'package:flutter/material.dart';
 import '../data/workout_history_repository.dart';
 import '../models/saved_route.dart';
 import '../services/achievements_service.dart';
-import '../services/personal_records.dart';
+import '../widgets/personal_records_panel.dart';
 import '../services/owner_service.dart';
 import '../services/profile_presentation_service.dart';
 import '../data/user_scope.dart';
-import '../models/activity_type.dart';
 import '../models/workout_record.dart';
 import 'workout_detail_screen.dart';
 import '../services/achievement_journey.dart';
@@ -30,7 +29,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   bool _isLoading = true;
   List<SavedRoute> _rides = [];
   bool _catalogFailed = false;
-  ActivityType? _recordActivity;
 
   @override
   void initState() {
@@ -209,54 +207,18 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     );
   }
 
-  Widget _buildRecords() {
-    final types = _rides.map((r) => r.activityType).toSet().toList();
-    if (types.isEmpty) return const SizedBox.shrink();
-    final activity = types.contains(_recordActivity)
-        ? _recordActivity!
-        : types.first;
-    final records = PersonalRecords.calculate(
-      _rides.where((r) => r.activityType == activity).toList(),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DropdownButton<ActivityType>(
-          isExpanded: true,
-          value: activity,
-          items: types
-              .map((a) => DropdownMenuItem(value: a, child: Text(a.label)))
-              .toList(),
-          onChanged: (a) => setState(() => _recordActivity = a),
-        ),
-        const Text(
-          'Рекорды сравниваются внутри одного вида активности. Временные отрезки требуют непрерывных GPS-данных.',
-          style: TextStyle(fontSize: 12),
-        ),
-        const SizedBox(height: 8),
-        for (final r in records)
-          InkWell(
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => WorkoutDetailScreen(
-                  workout: WorkoutRecord.fromSavedRoute(r.ride),
-                ),
-              ),
-            ),
-            child: _recordCard(
-              icon: r.key.startsWith('power')
-                  ? Icons.bolt
-                  : Icons.emoji_events_outlined,
-              color: Colors.deepOrange,
-              title: r.title,
-              value: '${r.formatted} — ${r.ride.title}',
-            ),
-          ),
-      ],
-    );
-  }
-
+  Widget _buildRecords() => PersonalRecordsPanel(
+    rides: _rides,
+    onOpen: (ride) => Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            WorkoutDetailScreen(workout: WorkoutRecord.fromSavedRoute(ride)),
+      ),
+    ),
+  );
+  // Legacy renderer retained while the new records panel is being evaluated.
+  // ignore: unused_element
   Widget _recordCard({
     required IconData icon,
     required Color color,

@@ -5,6 +5,7 @@ import '../models/saved_route.dart';
 import '../models/workout_details.dart';
 import '../services/achievements_service.dart';
 import '../services/ride_pulse.dart';
+import '../data/user_scope.dart';
 
 class WorkoutComparison extends StatefulWidget {
   const WorkoutComparison({super.key, required this.route});
@@ -25,6 +26,7 @@ class _WorkoutComparisonState extends State<WorkoutComparison> {
   }
 
   Future<void> _load() async {
+    final owner = UserScope.currentUserId();
     try {
       final repo = WorkoutHistoryRepository();
       await repo.load();
@@ -37,7 +39,9 @@ class _WorkoutComparisonState extends State<WorkoutComparison> {
                     (current.remoteId == null ||
                         r.remoteId != current.remoteId) &&
                     r.activityType == current.activityType &&
-                    r.dateTime.isBefore(current.dateTime) &&
+                    r.recordedDateTime != null &&
+                    current.recordedDateTime != null &&
+                    r.recordedDateTime!.isBefore(current.recordedDateTime!) &&
                     r.distanceKm > 0 &&
                     r.durationMin > 0,
               )
@@ -56,7 +60,7 @@ class _WorkoutComparisonState extends State<WorkoutComparison> {
           .take(60)
           .where((r) => RidePulse.matchesRoute(current, r))
           .toList();
-      if (mounted)
+      if (mounted && owner == UserScope.currentUserId())
         setState(() {
           _previous = previous;
           _repeatIds.addAll(repeated.map((r) => r.localId));
@@ -112,7 +116,7 @@ class _WorkoutComparisonState extends State<WorkoutComparison> {
             ),
             if (base == null)
               const Text(
-                'После следующей тренировки этого вида здесь появится сравнение.',
+                'Для сравнения нужны прошлые тренировки этого вида с известной датой.',
               )
             else ...[
               Padding(
