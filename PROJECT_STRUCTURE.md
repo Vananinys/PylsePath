@@ -14,6 +14,8 @@ Flutter-приложение для карт, маршрутов, записи �
 
 Витрина рекордов — `widgets/personal_records_panel.dart`, календарные расчёты — `services/record_progress.dart`; сравнение с выбранной прошлой тренировкой — `widgets/workout_comparison.dart` и `services/workout_comparison_history.dart`. Расчёты используют сохранённую историю без её изменения.
 
+Карточка приключения из деталей тренировки — `widgets/adventure_share_preview.dart` (выбор композиции, данных и до трёх фото), `widgets/adventure_share_card.dart` (единый виджет для предпросмотра и PNG), `models/adventure_card_data.dart` (явные метрики и нормализованная схема с разрывами GPS), `utils/adventure_photo.dart` (подготовка пикселей без исходных метаданных). Отправка открывает системное меню, публикации автоматически не создаются; прежняя числовая карточка сохранена.
+
 | Функция | Где начать изучение |
 |---|---|
 | Запуск, основная карта, переходы между разделами | `lib/main.dart`, `lib/src/map_screen/`, `lib/controllers/map_navigation_controller.dart` |

@@ -21,7 +21,7 @@ import '../widgets/community_feed.dart';
 import '../data/navigation_preferences.dart';
 import '../services/offline_maps_service.dart';
 import '../widgets/ride_pulse_view.dart';
-import '../widgets/ride_share_preview.dart';
+import '../widgets/adventure_share_preview.dart';
 import 'route_builder_screen.dart';
 import 'ride_media_screen.dart';
 import '../widgets/local_track_media_layer.dart';
@@ -177,7 +177,7 @@ class WorkoutDetailScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.image_outlined),
-                label: const Text('Поделиться карточкой заезда'),
+                label: const Text('Карточка приключения'),
                 onPressed: () => _shareCard(context),
               ),
             ),
@@ -203,19 +203,20 @@ class WorkoutDetailScreen extends StatelessWidget {
     }
   }
 
-  Future<void> _shareCard(BuildContext context) => showDialog<void>(
-    context: context,
-    builder: (_) => RideSharePreview(
-      activityType: workout.route.activityType.label,
-      distanceMeters: workout.route.distanceKm * 1000,
-      durationSeconds: workout.route.durationMin * 60,
-      // Legacy zero means unknown, not a measured flat ride.
-      elevationGainMeters:
-          workout.elevationGain.isFinite && workout.elevationGain > 0
-          ? workout.elevationGain
-          : null,
-    ),
-  );
+  Future<void> _shareCard(BuildContext context) async {
+    if (_owner != UserScope.currentUserId()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Аккаунт изменился. Откройте тренировку заново.'),
+        ),
+      );
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AdventureSharePreview(route: workout.route),
+    );
+  }
 
   Future<void> _openMap(BuildContext context) async {
     if (AppVariant.modernInterface) {
