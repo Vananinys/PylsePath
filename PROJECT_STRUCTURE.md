@@ -12,6 +12,8 @@ Flutter-приложение для карт, маршрутов, записи �
 
 Развитие продукта — `docs/PRODUCT_STAGES_RU.md`. Повтор из деталей истории: `workout_replay_sheet.dart`, `workout_replay_navigation.dart`, `utils/replay_track.dart`, `MapNavigationController.prepareReplayRoute`; основная карта открывает подготовку без запуска записи и без добавления копии в историю/закладки.
 
+Витрина рекордов — `widgets/personal_records_panel.dart`, календарные расчёты — `services/record_progress.dart`; сравнение с выбранной прошлой тренировкой — `widgets/workout_comparison.dart` и `services/workout_comparison_history.dart`. Расчёты используют сохранённую историю без её изменения.
+
 | Функция | Где начать изучение |
 |---|---|
 | Запуск, основная карта, переходы между разделами | `lib/main.dart`, `lib/src/map_screen/`, `lib/controllers/map_navigation_controller.dart` |

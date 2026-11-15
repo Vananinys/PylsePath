@@ -5,6 +5,7 @@ import '../models/saved_route.dart';
 import '../models/workout_details.dart';
 import '../services/achievements_service.dart';
 import '../services/ride_pulse.dart';
+import '../services/workout_comparison_history.dart';
 import '../data/user_scope.dart';
 
 class WorkoutComparison extends StatefulWidget {
@@ -19,34 +20,34 @@ class _WorkoutComparisonState extends State<WorkoutComparison> {
   String? _selected;
   final Set<String> _repeatIds = {};
   bool _loading = true, _failed = false;
+  int _request = 0;
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant WorkoutComparison oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.route, widget.route)) _load();
+  }
+
   Future<void> _load() async {
+    final request = ++_request;
     final owner = UserScope.currentUserId();
+    final current = widget.route;
+    setState(() {
+      _loading = true;
+      _failed = false;
+      _previous = [];
+      _repeatIds.clear();
+      _selected = null;
+    });
     try {
       final repo = WorkoutHistoryRepository();
       await repo.load();
-      final current = widget.route;
-      final previous =
-          repo.workoutHistory
-              .where(
-                (r) =>
-                    r.localId != current.localId &&
-                    (current.remoteId == null ||
-                        r.remoteId != current.remoteId) &&
-                    r.activityType == current.activityType &&
-                    r.recordedDateTime != null &&
-                    current.recordedDateTime != null &&
-                    r.recordedDateTime!.isBefore(current.recordedDateTime!) &&
-                    r.distanceKm > 0 &&
-                    r.durationMin > 0,
-              )
-              .toList()
-            ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
+      final previous = workoutComparisonHistory(current, repo.workoutHistory);
       final similar = previous
           .where(
             (r) =>
@@ -60,7 +61,7 @@ class _WorkoutComparisonState extends State<WorkoutComparison> {
           .take(60)
           .where((r) => RidePulse.matchesRoute(current, r))
           .toList();
-      if (mounted && owner == UserScope.currentUserId())
+      if (mounted && request == _request && owner == UserScope.currentUserId())
         setState(() {
           _previous = previous;
           _repeatIds.addAll(repeated.map((r) => r.localId));
@@ -70,7 +71,7 @@ class _WorkoutComparisonState extends State<WorkoutComparison> {
           _failed = false;
         });
     } catch (_) {
-      if (mounted)
+      if (mounted && request == _request && owner == UserScope.currentUserId())
         setState(() {
           _failed = true;
           _loading = false;
@@ -128,9 +129,15 @@ class _WorkoutComparisonState extends State<WorkoutComparison> {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
-              DropdownButton<String>(
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: ValueKey('${current.localId}:$_selected'),
+                decoration: const InputDecoration(
+                  labelText: 'С какой тренировкой сравнить',
+                  border: OutlineInputBorder(),
+                ),
                 isExpanded: true,
-                value: _selected,
+                initialValue: _selected,
                 items: _previous
                     .map(
                       (r) => DropdownMenuItem(
@@ -144,6 +151,7 @@ class _WorkoutComparisonState extends State<WorkoutComparison> {
                     .toList(),
                 onChanged: (value) => setState(() => _selected = value),
               ),
+              const SizedBox(height: 12),
               Text(
                 'Дистанция: ${current.distanceKm.toStringAsFixed(1)} км · раньше ${base.distanceKm.toStringAsFixed(1)} км',
               ),

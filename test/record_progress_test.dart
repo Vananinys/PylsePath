@@ -1,10 +1,17 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:pulsepath/models/activity_type.dart';
 import 'package:pulsepath/models/saved_route.dart';
 import 'package:pulsepath/services/record_progress.dart';
 import 'package:pulsepath/widgets/personal_records_panel.dart';
+import 'package:pulsepath/ui/app_theme.dart';
+
+import 'support/load_ui_fonts.dart';
 
 SavedRoute ride(
   String id, {
@@ -29,7 +36,59 @@ SavedRoute ride(
   activityLocalDay: localDay,
 );
 void main() {
+  setUpAll(loadUiFonts);
   final now = DateTime(2026, 1, 15);
+  for (final brightness in Brightness.values) {
+    testWidgets('Records visual preview and period selection: $brightness', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const key = Key('records-preview');
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: pulsePathTheme(brightness: brightness),
+            home: Scaffold(
+              appBar: AppBar(title: const Text('Рекорды')),
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: PersonalRecordsPanel(
+                  rides: [
+                    ride('Набережная', date: DateTime(2026, 1, 10)),
+                    ride('Парк', km: 20, date: DateTime(2025, 12, 10)),
+                  ],
+                  now: now,
+                  onOpen: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Этот месяц'));
+      await tester.pumpAndSettle();
+      expect(find.text('10,0 км'), findsOneWidget);
+      expect(find.text('Тренировок за выбранный период: 1'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.runAsync(() async {
+        final image = await tester
+            .renderObject<RenderRepaintBoundary>(find.byKey(key))
+            .toImage();
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        await Directory('build/qa').create(recursive: true);
+        await File('build/qa/records-${brightness.name}.png')
+            .writeAsBytes(bytes!.buffer.asUint8List());
+        image.dispose();
+      });
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
   test('Activity, missing dates and future records cannot inflate monthly progress', () {
     final rows = [
       ride('jan', date: DateTime(2026, 1, 10)),
