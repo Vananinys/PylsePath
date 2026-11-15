@@ -2,9 +2,17 @@ import '../ui/activity_design.dart';
 
 import 'package:flutter/material.dart';
 
+import 'dart:async';
+
+import '../data/garage_reminder_preferences.dart';
+import '../utils/ride_id.dart';
+import '../widgets/garage_care_panel.dart';
+import '../widgets/garage_expense_editor.dart';
+
 import '../models/vehicle.dart';
 import '../models/bike_equipment.dart';
 import '../services/garage_service.dart';
+import '../services/garage_maintenance_reminders.dart';
 import '../models/activity_type.dart';
 import '../models/bike_setup.dart';
 import '../widgets/bike_workshop_scene.dart';
@@ -42,6 +50,17 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
   late Vehicle _vehicle = widget.vehicle;
   bool _busy = false, _photo = false;
   final _partKey = GlobalKey();
+  final _careKey = GlobalKey();
+  void _openCare() {
+    final target = _careKey.currentContext;
+    if (target != null) {
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 250),
+      );
+    }
+  }
+
   void _openPart() {
     final target = _partKey.currentContext;
     if (target != null) {
@@ -727,6 +746,7 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
       ),
     );
     if (result == true) {
+      final eventAt = DateTime.now();
       await _savePart(
         part.copyWith(
           lastServiceKm: _vehicle.totalDistance,
@@ -740,13 +760,16 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
           installedKm: action == 'Замена'
               ? _vehicle.totalDistance
               : part.installedKm ?? part.lastServiceKm,
-          installedAt: action == 'Замена' ? DateTime.now() : part.installedAt,
+          installedAt: action == 'Замена' ? eventAt : part.installedAt,
           priorKm: action == 'Замена' ? 0 : part.priorKm,
-          lastServiceAt: DateTime.now(),
+          lastServiceAt: eventAt,
           condition: note.text.trim(),
           history: [
             {
-              'at': DateTime.now().toUtc().toIso8601String(),
+              'id': newRideId(),
+              'at': eventAt.toUtc().toIso8601String(),
+              'local_day':
+                  '${eventAt.year.toString().padLeft(4, '0')}-${eventAt.month.toString().padLeft(2, '0')}-${eventAt.day.toString().padLeft(2, '0')}',
               'km': _vehicle.totalDistance,
               'action': action,
               'note': note.text.trim(),
@@ -768,6 +791,35 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
     note.dispose();
     cost.dispose();
   }
+
+  Future<void> _recordExpense() async {
+    if (_busy || widget.readOnly || _vehicle.parts.isEmpty) return;
+    final draft = await _showVehicleDialog<GarageExpenseDraft>(
+      context: context,
+      builder: (_) =>
+          GarageExpenseEditor(parts: _vehicle.parts, initialPartId: _selected),
+    );
+    if (!mounted || draft == null) return;
+    final part = _vehicle.parts.where((p) => p.id == draft.partId).firstOrNull;
+    if (part == null) {
+      setState(() => _error = 'Деталь изменилась. Обновите гараж и повторите.');
+      return;
+    }
+    await _savePart(
+      part.copyWith(
+        history: [
+          {...draft.toEvent(id: newRideId()), 'part_name': part.name},
+          ...part.history,
+        ],
+      ),
+    );
+  }
+
+  // Retained for comparison with the former ruble-only summary.
+  // ignore: unused_element
+  Widget _legacyCostSummary(Vehicle v) => Text(
+    'Расходы по сохранённым записям: ${v.parts.fold(0.0, (sum, part) => sum + part.serviceCostRubles).toStringAsFixed(0)} ₽',
+  );
 
   Future<void> _addPart() async {
     if (_vehicle.parts.length >= 50) {
@@ -933,6 +985,12 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
         actions: [
           if (!widget.readOnly)
             IconButton(
+              tooltip: 'Обслуживание и расходы',
+              onPressed: _openCare,
+              icon: const Icon(Icons.receipt_long_outlined),
+            ),
+          if (!widget.readOnly)
+            IconButton(
               tooltip: 'Редактировать велосипед',
               onPressed: _busy ? null : _editBike,
               icon: const Icon(Icons.edit_outlined),
@@ -1058,8 +1116,29 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
                 'Состояние и обслуживание',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
-              Text(
-                'Расходы по сохранённым записям: ${v.parts.fold(0.0, (sum, part) => sum + part.serviceCostRubles).toStringAsFixed(0)} ₽',
+              KeyedSubtree(
+                key: _careKey,
+                child: GarageCarePanel(
+                  key: ValueKey('care-${v.id}-${v.userId}'),
+                  vehicle: v,
+                  enabled: !_busy && _service.sessionVehicle?.id != v.id,
+                  preferences: GarageReminderPreferences(
+                    owner: v.userId,
+                    currentUser: () => _service.userId,
+                  ),
+                  onAddExpense: _recordExpense,
+                  onOpenPart: (id) {
+                    setState(() => _selected = id);
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) _openPart();
+                    });
+                  },
+                  onPreferencesChanged: () {
+                    unawaited(
+                      GarageMaintenanceReminders.refreshCached(v.userId),
+                    );
+                  },
+                ),
               ),
               if (v.parts.any(
                 (part) =>

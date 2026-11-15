@@ -48,6 +48,7 @@ class GarageService {
 
   List<Vehicle> _vehicles = [];
   final Map<String, Map<String, dynamic>> _equipmentSnapshots = {};
+  static final Map<String, Future<void>> _equipmentCacheQueues = {};
   bool lastFetchSucceeded = false;
   Future<void> _cacheVehicles(String owner) async {
     if (userId != owner) return;
@@ -61,6 +62,41 @@ class GarageService {
           'photo_url': vehicle.photoUrl,
         },
     ]);
+  }
+
+  /// A detail screen may never have fetched the full garage into this instance.
+  /// Merge the confirmed row into the latest account cache, preserving other bikes
+  /// and serializing independent detail screens' read/modify/write operations.
+  Future<void> _cacheEquipmentRow(String owner, Map<String, dynamic> row) {
+    final operation = (_equipmentCacheQueues[owner] ?? Future<void>.value())
+        .then((_) async {
+          if (userId != owner || row['user_id'] != owner) {
+            throw const GarageServiceException('Аккаунт изменился');
+          }
+          final cache = AccountProgressCache('garage_rows', owner);
+          final stored = await cache.read();
+          if (userId != owner) {
+            throw const GarageServiceException('Аккаунт изменился');
+          }
+          final rows =
+              (stored as List? ?? [])
+                  .where((r) => r['id'] != row['id'])
+                  .toList()
+                ..add(row);
+          final vehicles = rows
+              .map((r) => Vehicle.fromRow(Map<String, dynamic>.from(r as Map)))
+              .toList();
+          await cache.write(rows);
+          if (userId != owner) {
+            throw const GarageServiceException('Аккаунт изменился');
+          }
+          _vehicles = vehicles;
+        });
+    _equipmentCacheQueues[owner] = operation.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+    return operation;
   }
 
   Future<List<Vehicle>> _restoreCachedGarage(String owner) async {
@@ -329,12 +365,7 @@ class GarageService {
         throw const GarageServiceException('Аккаунт изменился');
       }
       _equipmentSnapshots[vehicleId] = Map<String, dynamic>.from(row);
-      final cache = AccountProgressCache('garage_rows', uid);
-      final stored = await cache.read();
-      final rows =
-          (stored as List? ?? []).where((r) => r['id'] != vehicleId).toList()
-            ..add(row);
-      await cache.write(rows);
+      await _cacheEquipmentRow(uid, Map<String, dynamic>.from(row));
       return Vehicle.fromRow(row);
     } catch (_) {
       if (userId == uid) {
@@ -383,8 +414,7 @@ class GarageService {
       }
       _equipmentSnapshots[vehicle.id] = Map<String, dynamic>.from(row);
       final saved = Vehicle.fromRow(row);
-      _vehicles = _vehicles.map((v) => v.id == saved.id ? saved : v).toList();
-      await _cacheVehicles(uid);
+      await _cacheEquipmentRow(uid, Map<String, dynamic>.from(row));
       return saved;
     } catch (_) {
       throw const GarageServiceException(
