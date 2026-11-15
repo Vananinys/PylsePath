@@ -1102,6 +1102,13 @@ class __ComposerDialogState extends State<_ComposerDialog> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_sameOwner) {
+      return AlertDialog(
+        title: const Text('Публикация недоступна'),
+        content: const Text('Аккаунт изменился или нет входа. Закройте публикацию и откройте её из своего аккаунта.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Закрыть'))],
+      );
+    }
     return PopScope(
       canPop: !_publishing && (!_hasDraft || _allowClose),
       onPopInvokedWithResult: (didPop, _) {
@@ -1124,7 +1131,6 @@ class __ComposerDialogState extends State<_ComposerDialog> {
                   ),
                 ),
                 if (!_draftReady) const LinearProgressIndicator(),
-                if (!_sameOwner) const Text('Аккаунт изменился или нет входа. Закройте публикацию и откройте её из своего аккаунта.'),
                 if (_draftNotice != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),

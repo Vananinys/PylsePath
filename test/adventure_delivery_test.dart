@@ -189,7 +189,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
   testWidgets(
-    'Community composer seeds only the PNG, defaults to friends and blocks stale owner',
+    'Community composer blocks stale owner without exposing the previous card',
     (t) async {
       final photo = await t.runAsync(fixturePhoto);
       await t.runAsync(() async {
@@ -223,13 +223,9 @@ void main() {
               image.image is FileImage &&
               (image.image as FileImage).file.path == path,
         ),
-        isTrue,
+        isFalse,
       );
-      expect(find.text('Только друзья'), findsOneWidget);
-      final publish = t.widget<ElevatedButton>(
-        find.widgetWithText(ElevatedButton, 'Опубликовать'),
-      );
-      expect(publish.onPressed, isNull);
+      expect(find.text('Опубликовать'), findsNothing);
       expect(
         find.textContaining('Аккаунт изменился или нет входа'),
         findsOneWidget,
