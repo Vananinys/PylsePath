@@ -12,6 +12,10 @@ import '../models/adventure_card_data.dart';
 import '../models/ride_media.dart';
 import '../models/saved_route.dart';
 import '../utils/adventure_photo.dart';
+import '../utils/chat_media_files.dart';
+import '../utils/ride_id.dart';
+import 'adventure_friends_sheet.dart';
+import 'community_feed.dart';
 import 'adventure_share_card.dart';
 
 class AdventureSharePreview extends StatefulWidget {
@@ -20,10 +24,14 @@ class AdventureSharePreview extends StatefulWidget {
     required this.route,
     this.onShare,
     this.pickPhoto,
+    this.onShareToFriends,
+    this.onShareToCommunity,
   });
   final SavedRoute route;
   final Future<void> Function(Uint8List png, Rect origin)? onShare;
   final Future<Uint8List?> Function()? pickPhoto;
+  final Future<bool> Function(Uint8List png)? onShareToFriends;
+  final Future<bool> Function(Uint8List png)? onShareToCommunity;
   @override
   State<AdventureSharePreview> createState() => _AdventureSharePreviewState();
 }
@@ -147,7 +155,7 @@ class _AdventureSharePreviewState extends State<AdventureSharePreview> {
     }
   }
 
-  Future<void> _share() async {
+  Future<void> _share({String destination = 'external'}) async {
     if (_busy) return;
     if (!_isCurrent) {
       _message('Аккаунт изменился. Откройте тренировку заново.');
@@ -182,7 +190,47 @@ class _AdventureSharePreviewState extends State<AdventureSharePreview> {
         image.dispose();
       }
       if (!_isCurrent) return;
-      if (widget.onShare != null) {
+      if (destination == 'friends') {
+        if (_owner == null && widget.onShareToFriends == null) {
+          _message('Войдите в аккаунт для отправки друзьям.');
+          return;
+        }
+        if (!mounted) return;
+        final sent =
+            await (widget.onShareToFriends?.call(png) ??
+                showAdventureFriendsSheet(context, png, expectedOwner: _owner));
+        if (_isCurrent && sent) _message('Карточка отправлена другу');
+      } else if (destination == 'community') {
+        bool published;
+        if (widget.onShareToCommunity != null) {
+          published = await widget.onShareToCommunity!(png);
+        } else {
+          if (_owner == null) {
+            _message('Войдите в аккаунт для публикации.');
+            return;
+          }
+          final path = await retainChatMedia(
+            XFile.fromData(
+              png,
+              name: 'pulsepath-adventure.png',
+              mimeType: 'image/png',
+            ),
+            _owner,
+            newRideId(),
+            '.png',
+            editedBytes: png,
+          );
+          if (!mounted || !_isCurrent) return;
+          published = await showCommunityComposer(
+            context,
+            initialPhotoPath: path,
+            expectedOwner: _owner,
+          );
+        }
+        if (_isCurrent && published) {
+          _message('Карточка опубликована в сообществе');
+        }
+      } else if (widget.onShare != null) {
         await widget.onShare!(png, origin);
       } else {
         await SharePlus.instance.share(
@@ -345,6 +393,18 @@ class _AdventureSharePreviewState extends State<AdventureSharePreview> {
                 style: TextStyle(fontSize: 12),
               ),
               const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: _busy ? null : () => _share(destination: 'friends'),
+                icon: const Icon(Icons.send_outlined),
+                label: const Text('Друзьям'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => _share(destination: 'community'),
+                icon: const Icon(Icons.groups_outlined),
+                label: const Text('В сообщество'),
+              ),
               FilledButton.icon(
                 key: _shareButtonKey,
                 onPressed: _busy ? null : _share,

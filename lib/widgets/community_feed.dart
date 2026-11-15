@@ -43,11 +43,13 @@ import 'track_privacy_picker.dart';
 Future<bool> showCommunityComposer(
   BuildContext context, {
   SavedRoute? route,
+  String? initialPhotoPath,
+  String? expectedOwner,
 }) async =>
     await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _ComposerDialog(route: route),
+      builder: (_) => _ComposerDialog(route: route, initialPhotoPath: initialPhotoPath, expectedOwner: expectedOwner),
     ) ??
     false;
 
@@ -756,8 +758,10 @@ class _CommunityFeedState extends State<CommunityFeed>
 
 /// Диалог публикации: текст, до 4 фото, заезд с опциональным GPX.
 class _ComposerDialog extends StatefulWidget {
-  const _ComposerDialog({this.route});
+  const _ComposerDialog({this.route, this.initialPhotoPath, this.expectedOwner});
   final SavedRoute? route;
+  final String? initialPhotoPath;
+  final String? expectedOwner;
 
   @override
   State<_ComposerDialog> createState() => __ComposerDialogState();
@@ -807,14 +811,16 @@ class __ComposerDialogState extends State<_ComposerDialog> {
       final draft = await _draftStore!.read();
       if (!mounted || !_sameOwner) return;
       var restore = draft != null;
-      if (draft != null && widget.route != null) {
+      if (draft != null && (widget.route != null || widget.initialPhotoPath != null)) {
         restore =
             await showDialog<bool>(
               context: context,
               builder: (ctx) => AlertDialog(
                 title: const Text('Есть незаконченная публикация'),
-                content: const Text(
-                  'Восстановить черновик или начать новую публикацию выбранного заезда?',
+                content: Text(
+                  widget.initialPhotoPath != null
+                    ? 'Восстановить прежний черновик без новой карточки или начать новую публикацию с карточкой приключения?'
+                    : 'Восстановить черновик или начать новую публикацию выбранного заезда?',
                 ),
                 actions: [
                   TextButton(
@@ -916,8 +922,13 @@ class __ComposerDialogState extends State<_ComposerDialog> {
   @override
   void initState() {
     super.initState();
-    _publicationOwner = _communityService.userId;
+    _publicationOwner = widget.expectedOwner ?? _communityService.userId;
     _bodyController.addListener(_contentChanged);
+    final initialPhoto = widget.initialPhotoPath;
+    if (initialPhoto != null) {
+      _photoPaths.add(initialPhoto);
+      _audience = CommunityPostAudience.friends;
+    }
     final route = widget.route;
     if (route != null) {
       _bodyController.text =
@@ -1113,6 +1124,7 @@ class __ComposerDialogState extends State<_ComposerDialog> {
                   ),
                 ),
                 if (!_draftReady) const LinearProgressIndicator(),
+                if (!_sameOwner) const Text('Аккаунт изменился или нет входа. Закройте публикацию и откройте её из своего аккаунта.'),
                 if (_draftNotice != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
