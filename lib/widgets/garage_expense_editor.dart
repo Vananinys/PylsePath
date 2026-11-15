@@ -159,7 +159,9 @@ class _GarageExpenseEditorState extends State<GarageExpenseEditor> {
       FilledButton(
         onPressed: () {
           final amount = GarageExpenseDraft.parseAmount(_amount.text);
-          if (amount == null || _part == null || _note.text.length > 500) {
+          if (amount == null ||
+              _part == null ||
+              _note.text.characters.length > 500) {
             setState(
               () => _error = 'Укажите сумму больше нуля, до 100 млн, с точностью до двух знаков.',
             );
