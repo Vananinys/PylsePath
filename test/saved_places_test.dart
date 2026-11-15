@@ -5,6 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pulsepath/data/saved_places_repository.dart';
+import 'package:pulsepath/data/place_collections_repository.dart';
+
+import 'support/load_ui_fonts.dart';
+
 import 'package:pulsepath/models/saved_place.dart';
 import 'package:pulsepath/screens/saved_places_screen.dart';
 import 'package:pulsepath/widgets/map_home_actions.dart';
@@ -19,6 +23,7 @@ SavedPlace point(String name, {String? id}) => SavedPlace(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadUiFonts);
   String? owner;
   SavedPlacesRepository repo() =>
       SavedPlacesRepository(owner: owner, currentUser: () => owner);
@@ -26,6 +31,7 @@ void main() {
     owner = 'a';
     SharedPreferences.setMockInitialValues({});
     SavedPlacesRepository.resetQueuesForTesting();
+    PlaceCollectionsRepository.resetQueuesForTesting();
   });
 
   test('points survive repository recreation, editing keeps identity, list is immutable', () async {
@@ -170,6 +176,11 @@ void main() {
       await tester.tap(find.text('Сохранить'));
       await tester.pumpAndSettle();
       final id = (await repo().load()).single.id;
+      await tester.scrollUntilVisible(
+        find.text('Место у парка'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Место у парка'), findsOneWidget);
       await tester.tap(find.byTooltip('Действия с местом'));
       await tester.pumpAndSettle();
@@ -197,6 +208,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     for (final confirm in [false, true]) {
+      await tester.scrollUntilVisible(
+        find.byTooltip('Действия с местом'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.byTooltip('Действия с местом'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Удалить место'));

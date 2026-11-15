@@ -43,13 +43,16 @@ class SavedPlacesRepository {
     _checkOwner();
     final text = prefs.getString(key);
     if (text == null) return [];
-    if (text.length > 200000) {
+    if (text.length > 1500000) {
       throw const FormatException('Слишком большой список мест');
     }
     final envelope = jsonDecode(text);
     if (envelope is! Map ||
         envelope['version'] != 1 ||
-        envelope['places'] is! List) {
+        envelope['places'] is! List ||
+        envelope.keys.any(
+          (key) => !const {'version', 'places'}.contains(key),
+        )) {
       throw const FormatException(
         'Не удалось прочитать места. Исходные данные не изменены.',
       );
