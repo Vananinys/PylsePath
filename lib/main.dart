@@ -1837,13 +1837,19 @@ class _PulsePathMapScreenState extends _MapScreenStateBase
                 }
               },
               onFollowUser: () {
-                if (_cameraLockMode == CameraLockMode.free) {
-                  _setCameraLockMode(CameraLockMode.follow);
-                } else if (_cameraLockMode == CameraLockMode.follow) {
-                  _setCameraLockMode(CameraLockMode.followAndHeading);
-                } else {
-                  _setCameraLockMode(CameraLockMode.free);
+                final signal = _navigationController.gpsSignal.value.checkedAt(
+                  DateTime.now(),
+                );
+                if (signal.updatedAt == null ||
+                    signal.quality == GpsQuality.lost) {
+                  _refreshGpsAndCenter();
+                  return;
                 }
+                _setCameraLockMode(
+                  _cameraLockMode.isRotating
+                      ? CameraLockMode.followAndHeading
+                      : CameraLockMode.follow,
+                );
               },
               bottomOffset: bottomPanelHeight + 12,
               cameraLockModeLabel: _cameraLockMode.label,

@@ -37,18 +37,23 @@ class GpsAccuracyLayer extends StatelessWidget {
       final color = signal.value.quality == GpsQuality.good
           ? Theme.of(context).colorScheme.primary
           : Colors.orange;
-      return IgnorePointer(
-        child: CircleLayer(
-          circles: [
-            CircleMarker(
-              point: position.value,
-              radius: meters,
-              useRadiusInMeter: true,
-              color: color.withValues(alpha: .10),
-              borderColor: color.withValues(alpha: .40),
-              borderStrokeWidth: 1,
-            ),
-          ],
+      return TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: meters),
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeInOut,
+        builder: (context, animatedRadius, _) => IgnorePointer(
+          child: CircleLayer(
+            circles: [
+              CircleMarker(
+                point: position.value,
+                radius: animatedRadius,
+                useRadiusInMeter: true,
+                color: color.withValues(alpha: .10),
+                borderColor: color.withValues(alpha: .40),
+                borderStrokeWidth: 1,
+              ),
+            ],
+          ),
         ),
       );
     },

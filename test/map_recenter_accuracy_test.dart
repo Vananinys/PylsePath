@@ -137,6 +137,10 @@ void main() {
       expect(circle().radius, 50);
       signal.value = GpsSignal(accuracy: 8, updatedAt: DateTime.now());
       await t.pump();
+      await t.pump(const Duration(milliseconds: 250));
+      expect(circle().radius, greaterThan(8));
+      expect(circle().radius, lessThan(50));
+      await t.pump(const Duration(milliseconds: 300));
       expect(circle().radius, 8);
       signal.value = const GpsSignal(unavailable: true);
       await t.pump();
