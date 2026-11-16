@@ -212,6 +212,17 @@ mixin _RideSheetsMixin on _MapScreenStateBase {
             );
           return;
         }
+        if (AppVariant.groupSharedStart) {
+          if (await _navigationController.loadInterruptedWorkout() != null) {
+            if (mounted)
+              _showSnackBar(
+                'Сначала восстановите или сохраните прерванную тренировку.',
+              );
+            return;
+          }
+          await _navigationController.initLocationTracking();
+          if (!mounted || !_isForeground || !selectionValid()) return;
+        }
       }
       if (_navigationController.gpsSignal.value.quality != GpsQuality.good) {
         final proceed = await showDialog<bool>(
@@ -261,10 +272,47 @@ mixin _RideSheetsMixin on _MapScreenStateBase {
         if (!steps.enabled) await steps.setEnabled(true);
         if (!mounted || !_isForeground) return;
       }
+      var joinStartedRide = false;
+      if (AppVariant.groupSharedStart &&
+          selectedRoom != null &&
+          group.members.any(
+            (m) =>
+                m.userId != selectedOwner &&
+                (m.workoutState == 'active' || m.workoutState == 'paused'),
+          )) {
+        joinStartedRide =
+            await showDialog<bool>(
+              context: context,
+              builder: (dialog) => AlertDialog(
+                title: const Text('Группа уже тренируется'),
+                content: const Text(
+                  'Подключиться со своей записью? Время вашей тренировки начнётся сейчас. Записи других участников продолжатся.',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog, false),
+                    child: const Text('Отмена'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(dialog, true),
+                    child: const Text('Подключиться'),
+                  ),
+                ],
+              ),
+            ) ==
+            true;
+        if (!joinStartedRide || !mounted || !_isForeground || !selectionValid())
+          return;
+      }
       final confirmed = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => const RideCountdown(),
+        builder: (_) =>
+            AppVariant.groupSharedStart &&
+                selectedRoom != null &&
+                !joinStartedRide
+            ? GroupLaunchGate(service: GroupLaunchService(group))
+            : const RideCountdown(),
       );
       if (confirmed != true || !mounted || !_isForeground) return;
       if (!selectionValid()) {

@@ -10,6 +10,7 @@ import '../controllers/map_navigation_controller.dart';
 import '../data/navigation_preferences.dart';
 import '../models/group_coordination.dart';
 import '../services/group_ride_service.dart';
+import '../services/group_launch_service.dart';
 import '../services/offline_maps_service.dart';
 import '../screens/group_meeting_editor.dart';
 import 'group_ride_actions.dart';
@@ -530,7 +531,7 @@ class _GroupRideDashboardState extends State<GroupRideDashboard> {
               children: [
                 Text(
                   plan.point == null
-                      ? 'Где встречаемся?'
+                      ? 'Встречаемся сами'
                       : plan.label.isEmpty
                       ? 'Место сбора выбрано'
                       : plan.label,
@@ -566,9 +567,49 @@ class _GroupRideDashboardState extends State<GroupRideDashboard> {
             ),
           ),
         ),
+        if (AppVariant.groupSharedStart) ...[
+          const SizedBox(height: 12),
+          const Text(
+            'Общий старт',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const Text(
+            'Организатор открывает подготовку. Затем каждый настраивает свою тренировку и подтверждает готовность на карте.',
+          ),
+          if (service.isHost)
+            FilledButton.icon(
+              onPressed: busy || recording || service.members.length < 2
+                  ? null
+                  : () async {
+                      await GroupActionScope(service).run(context, () async {
+                        await GroupLaunchService(service).command('prepare');
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Подготовка открыта. Все участники могут перейти к своей тренировке на карте.',
+                              ),
+                            ),
+                          );
+                        }
+                      });
+                    },
+              icon: const Icon(Icons.groups_outlined),
+              label: const Text('Приготовиться'),
+            ),
+          if (service.isHost)
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () => GroupActionScope(service).run(context, () async {
+                      await GroupLaunchService(service).command('cancel');
+                    }),
+              child: const Text('Отменить общую подготовку'),
+            ),
+        ],
         const SizedBox(height: 6),
         Text(
-          'Ваш ответ · ${mine.label}',
+          '${AppVariant.groupSharedStart ? 'Отметка участия' : 'Ваш ответ'} · ${mine.label}',
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         Wrap(
@@ -578,7 +619,7 @@ class _GroupRideDashboardState extends State<GroupRideDashboard> {
             for (final state in [
               GroupReadiness.going,
               GroupReadiness.late,
-              GroupReadiness.ready,
+              if (!AppVariant.groupSharedStart) GroupReadiness.ready,
             ])
               ChoiceChip(
                 label: Text(state.label),
@@ -591,10 +632,11 @@ class _GroupRideDashboardState extends State<GroupRideDashboard> {
               ),
           ],
         ),
-        Text(
-          'Готовы $ready из ${service.members.length}. Остальные могут начать свою запись позже.',
-          style: const TextStyle(fontSize: 12),
-        ),
+        if (!AppVariant.groupSharedStart)
+          Text(
+            'Готовы $ready из ${service.members.length}. Остальные могут начать свою запись позже.',
+            style: const TextStyle(fontSize: 12),
+          ),
         const SizedBox(height: 8),
         if (service.route != null)
           Card(
@@ -801,7 +843,9 @@ class _GroupRideMapState extends State<_GroupRideMap> {
                   widget.center ??
                   const LatLng(55.75, 37.62),
               initialZoom: 14,
-              initialCameraFit: visible.length < 2 || AppVariant.modernInterface && widget.focus != null
+              initialCameraFit:
+                  visible.length < 2 ||
+                      AppVariant.modernInterface && widget.focus != null
                   ? null
                   : CameraFit.bounds(
                       bounds: LatLngBounds.fromPoints(visible),

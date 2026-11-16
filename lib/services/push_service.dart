@@ -16,6 +16,7 @@ import '../models/chat_message.dart';
 import '../utils/notification_identity.dart';
 import 'chat_service.dart';
 import 'notification_service.dart';
+import 'group_ride_service.dart';
 
 /// Notification payloads are displayed by FCM in background/terminated state.
 /// Foreground delivery is displayed once by the local notification plugin.
@@ -347,7 +348,9 @@ class PushService {
   Future<void> _handleNotificationResponse(
     NotificationResponse response,
   ) async {
-    if (response.actionId != 'reply' && response.actionId != 'read') {
+    if (response.actionId != 'reply' &&
+        response.actionId != 'read' &&
+        response.actionId != 'accept_group') {
       _onLocalTap(response.payload);
       return;
     }
@@ -376,6 +379,16 @@ class PushService {
           message.senderId != sender ||
           chat.userId != owner) {
         return;
+      }
+      if (response.actionId == 'accept_group') {
+        if (!AppVariant.groupSharedStart || message.groupInvitation == null) {
+          return;
+        }
+        final group = GroupRideService();
+        if (group.userId != owner) return;
+        await group.invitation(messageId, action: 'accept');
+        if (chat.userId != owner) return;
+        _onLocalTap(response.payload);
       }
       if (response.actionId == 'reply') {
         final text = response.input?.trim() ?? '';
@@ -801,6 +814,20 @@ class PushService {
       if (Supabase.instance.client.auth.currentUser?.id != uid ||
           ChatService.openChatFriendId == sender)
         return;
+      var groupInvitation = false;
+      if (AppVariant.groupSharedStart && key != null) {
+        try {
+          final actual = await ChatService().fetchMessage(key);
+          groupInvitation =
+              actual?.receiverId == uid &&
+              actual?.senderId == sender &&
+              actual?.groupInvitation != null;
+        } catch (_) {}
+        if (Supabase.instance.client.auth.currentUser?.id != uid ||
+            ChatService.openChatFriendId == sender) {
+          return;
+        }
+      }
       await _localNotifications.show(
         id: chatNotificationId(uid, sender),
         title:
@@ -828,15 +855,22 @@ class PushService {
                   message.data['body']?.toString() ??
                   'Новое сообщение',
             ),
-            actions: const [
-              AndroidNotificationAction(
+            actions: [
+              if (groupInvitation)
+                const AndroidNotificationAction(
+                  'accept_group',
+                  'Принять приглашение',
+                  showsUserInterface: true,
+                  cancelNotification: false,
+                ),
+              const AndroidNotificationAction(
                 'reply',
                 'Ответить',
                 cancelNotification: false,
                 semanticAction: SemanticAction.reply,
                 inputs: [AndroidNotificationActionInput(label: 'Сообщение')],
               ),
-              AndroidNotificationAction(
+              const AndroidNotificationAction(
                 'read',
                 'Прочитано',
                 cancelNotification: false,

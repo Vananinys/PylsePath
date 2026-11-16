@@ -13,6 +13,8 @@ import 'services/presence_service.dart';
 import 'models/shared_route.dart';
 import 'services/group_ride_service.dart';
 import 'services/group_workout_navigation.dart';
+import 'services/group_launch_service.dart';
+import 'widgets/group_launch_gate.dart';
 import 'services/workout_replay_navigation.dart';
 import 'screens/clubs_screen.dart';
 import 'services/club_service.dart';

@@ -6,6 +6,7 @@ abstract final class AppVariant {
   /// Promoted in stable 1.13.0. This selects features, never app identity.
   /// Future experiments need their own flag and are promoted individually.
   static const modernInterface = true;
+  static const groupSharedStart = bool.fromEnvironment('GROUP_SHARED_START');
   static const routeDrawing = bool.fromEnvironment(
     'ROUTE_DRAWING_ENABLED',
     defaultValue: true,
