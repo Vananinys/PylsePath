@@ -8,6 +8,10 @@ Flutter-приложение для карт, маршрутов, записи �
 
 Мессенджер: `lib/services/chat_service.dart`, `lib/screens/chat_screen.dart`, `lib/screens/chats_list_screen.dart`; фото и постоянный кеш — `lib/widgets/chat_photo.dart`, `lib/data/app_image_cache.dart` и условные платформенные реализации; видимость диалога — `lib/utils/chat_route_observer.dart`; пакетные превью с RLS — `tools/chat_latest_for_friends.sql`.
 
+Совместимость защищённых диалогов v1: `services/e2ee_identity_service.dart`, `services/e2ee_box_codec.dart`, `data/e2ee_secret_store.dart`, `data/e2ee_recovery_vault.dart`; восстановление ключа из отдельной UI Beta — `screens/e2ee_keys_screen.dart`. ChatService проверяет серверный режим перед отправкой; защита сервера не отключается. Вложения в защищённых диалогах пока не поддерживаются.
+
+Плавное возвращение к позиции — `services/map_recenter_animation.dart`, подключение/отмена в `src/map_screen/camera_compass_mixin.dart` и main.dart. Круг точности — `widgets/gps_accuracy_layer.dart`: метры из существующего GpsSignal, скрытие устаревших данных. Записанный GPS-трек не интерполируется этими компонентами.
+
 Локальная кастомизация интерфейса: `lib/ui/app_style.dart`, `lib/ui/app_appearance.dart` (атомарное сохранение и миграция старой темы), `lib/screens/interface_style_screen.dart` (предпросмотр и применение). Общий вход — `customization_screen.dart`; темы подключены к приложению, тренировкам и чатам. Стили не меняют профиль, приватность или данные записи.
 
 Развитие продукта — `docs/PRODUCT_STAGES_RU.md`. Повтор из деталей истории: `workout_replay_sheet.dart`, `workout_replay_navigation.dart`, `utils/replay_track.dart`, `MapNavigationController.prepareReplayRoute`; основная карта открывает подготовку без запуска записи и без добавления копии в историю/закладки.

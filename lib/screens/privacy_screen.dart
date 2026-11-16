@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+
+import 'e2ee_keys_screen.dart';
+import '../services/chat_service.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/privacy_consent_store.dart';
@@ -232,6 +236,22 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          ListTile(
+            leading: const Icon(Icons.key_outlined),
+            title: const Text('Ключи защищённой переписки'),
+            subtitle: const Text(
+              'Восстановить доступ из UI Beta или с другого устройства',
+            ),
+            onTap: _sameAccount
+                ? () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          E2eeKeysScreen(service: ChatService().encryption),
+                    ),
+                  )
+                : null,
+          ),
           const Text(
             'Оператор: ${PrivacyDocuments.operatorName}',
             style: TextStyle(fontWeight: FontWeight.bold),

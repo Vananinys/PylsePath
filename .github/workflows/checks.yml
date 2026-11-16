@@ -52,3 +52,7 @@ jobs:
         run: flutter test --no-pub test/chat_performance_test.dart test/app_image_cache_test.dart test/chat_media_reliability_test.dart test/chat_service_queries_test.dart
       - name: Owner award RPC decoding and recipient selection
         run: flutter test --no-pub test/owner_rpc_test.dart
+      - name: Encrypted conversation compatibility and recovery without real accounts
+        run: flutter test --no-pub test/chat_e2ee_compat_test.dart test/e2ee_restore_compat_test.dart test/e2ee_box_codec_test.dart test/e2ee_box_invariants_test.dart test/e2ee_recovery_vault_test.dart test/e2ee_secret_store_test.dart
+      - name: Recenter cancellation and ground-meter location accuracy
+        run: flutter test --no-pub test/map_recenter_accuracy_test.dart

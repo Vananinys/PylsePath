@@ -21,6 +21,9 @@ import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+
+import 'e2ee_keys_screen.dart';
+
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -1235,8 +1238,27 @@ class _ChatScreenState extends State<ChatScreen>
         actions: [
           PopupMenuButton<String>(
             tooltip: 'Действия с перепиской',
-            onSelected: (_) => _toggleBlock(),
+            onSelected: (action) async {
+              if (action == 'keys') {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => E2eeKeysScreen(
+                      service: _chatService.encryption,
+                      peer: widget.friend.id,
+                    ),
+                  ),
+                );
+                if (mounted) await _loadMessagesWithReactions();
+              } else {
+                _toggleBlock();
+              }
+            },
             itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'keys',
+                child: Text('Ключи защищённой переписки'),
+              ),
               PopupMenuItem(
                 value: 'block',
                 child: Text(
@@ -1333,7 +1355,10 @@ class _ChatScreenState extends State<ChatScreen>
                 autofocus: true,
                 onChanged: _searchChanged,
                 decoration: const InputDecoration(
-                  hintText: 'Поиск по всей переписке',
+                  hintText: 'Поиск в переписке',
+                  helperText:
+                      'Защищённые сообщения: поиск на загруженной странице',
+                  helperMaxLines: 2,
                   prefixIcon: Icon(Icons.search),
                 ),
               ),
@@ -1867,6 +1892,22 @@ class _ChatScreenState extends State<ChatScreen>
                                 style: TextStyle(
                                   fontSize: 10,
                                   color: textColor,
+                                ),
+                              ),
+                            if (message.isEncrypted)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 3),
+                                child: Tooltip(
+                                  message: message.decryptionFailed
+                                      ? 'Нужен ключ защищённой переписки'
+                                      : 'Защищённое сообщение',
+                                  child: Icon(
+                                    message.decryptionFailed
+                                        ? Icons.lock_reset
+                                        : Icons.lock_outline,
+                                    size: 12,
+                                    color: colors.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             Text(

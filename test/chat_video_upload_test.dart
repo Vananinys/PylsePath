@@ -45,6 +45,10 @@ void main() {
         detectSessionInUri: false,
       ),
       httpClient: MockClient((request) async {
+        // The server's read-only mode check precedes any attachment upload.
+        if (request.url.path.endsWith('/chat_e2ee_conversations')) {
+          return json([], 200, request);
+        }
         requests.add(request);
         if (request.url.path.endsWith('/token')) {
           String part(Object data) => base64Url

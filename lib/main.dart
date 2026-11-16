@@ -30,6 +30,8 @@ import 'widgets/route_waypoints_editor.dart';
 import 'screens/workout_detail_screen.dart';
 import 'widgets/map_sticker_flight.dart';
 import 'services/smooth_map_position.dart';
+import 'services/map_recenter_animation.dart';
+import 'widgets/gps_accuracy_layer.dart';
 import 'services/smooth_map_heading.dart';
 import 'widgets/friend_motion_layer.dart';
 import 'widgets/friend_direction_layer.dart';
@@ -258,9 +260,16 @@ class _PulsePathAppState extends State<PulsePathApp> {
       debugShowCheckedModeBanner: false,
       themeMode: AppAppearance.instance.mode,
       theme: pulsePathTheme(style: AppAppearance.instance.style),
-      darkTheme: pulsePathTheme(brightness: Brightness.dark, style: AppAppearance.instance.style),
+      darkTheme: pulsePathTheme(
+        brightness: Brightness.dark,
+        style: AppAppearance.instance.style,
+      ),
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(disableAnimations: MediaQuery.disableAnimationsOf(context) || AppAppearance.instance.style.reduceMotion),
+        data: MediaQuery.of(context).copyWith(
+          disableAnimations:
+              MediaQuery.disableAnimationsOf(context) ||
+              AppAppearance.instance.style.reduceMotion,
+        ),
         child: child!,
       ),
       home: AppUpdateGate(
@@ -294,7 +303,7 @@ class PulsePathMapScreen extends StatefulWidget {
 /// Экран разбит на миксины (части этой библиотеки), которые работают с
 /// этими полями; разбивка чисто механическая — поведение не менялось.
 abstract class _MapScreenStateBase extends State<PulsePathMapScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   final SavedRoutesRepository _repository = SavedRoutesRepository();
   final ChatService _chatService = ChatService();
   void Function(ChatMessage message)? _chatListener;
@@ -490,6 +499,10 @@ abstract class _MapScreenStateBase extends State<PulsePathMapScreen>
   }
 
   final MapController _mapController = MapController();
+  late final MapRecenterAnimation _recenter = MapRecenterAnimation(
+    vsync: this,
+    map: _mapController,
+  );
   final DraggableScrollableController _routeSheetController =
       DraggableScrollableController();
   final SmoothMapPosition _displayPosition = SmoothMapPosition(
@@ -1009,6 +1022,7 @@ class _PulsePathMapScreenState extends _MapScreenStateBase
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _isForeground = state == AppLifecycleState.resumed;
+    if (!_isForeground) _recenter.cancel();
     _networkRecovery?.setForeground(_isForeground);
     _incomingVisible.value = _isForeground;
     PresenceService.instance.setForeground(_isForeground);
@@ -1036,6 +1050,7 @@ class _PulsePathMapScreenState extends _MapScreenStateBase
 
   @override
   void dispose() {
+    _recenter.dispose();
     _networkRecovery?.dispose();
     _achievementPollTimer?.cancel();
     _achievementBanner.dispose();
@@ -1215,6 +1230,7 @@ class _PulsePathMapScreenState extends _MapScreenStateBase
                         : InteractiveFlag.all,
                   ),
                   onPositionChanged: (position, hasGesture) {
+                    if (hasGesture) _recenter.cancel();
                     PrimaryMapNavigation.instance.camera(position, hasGesture);
                     if (hasGesture &&
                         _navigationController.isFollowingUser &&
@@ -1392,6 +1408,10 @@ class _PulsePathMapScreenState extends _MapScreenStateBase
                                 ),
                           ],
                         ),
+                        GpsAccuracyLayer(
+                          position: _displayPosition,
+                          signal: _navigationController.gpsSignal,
+                        ),
                         ValueListenableBuilder<LatLng>(
                           valueListenable: _displayPosition,
                           builder: (context, position, _) => MarkerLayer(
@@ -1402,7 +1422,10 @@ class _PulsePathMapScreenState extends _MapScreenStateBase
                                 height: 96,
                                 // The avatar centre is 22 pixels below the top.
                                 alignment: Marker.computePixelAlignment(
-                                  width: 96, height: 96, left: 48, top: 22,
+                                  width: 96,
+                                  height: 96,
+                                  left: 48,
+                                  top: 22,
                                 ),
                                 // true: flutter_map сам компенсирует поворот карты
                                 // (MarkerLayer -> Transform.rotate(-map.rotationRad)),
@@ -1657,39 +1680,39 @@ class _PulsePathMapScreenState extends _MapScreenStateBase
             ),
 
             IgnorePointer(
-                ignoring: _isScreenLocked,
-                child: SearchPanel(
-                  focusNode: _searchFocusNode,
-                  searchController: _searchController,
-                  isSearching: _isSearching,
-                  searchResults: _searchResults,
-                  onSearchChanged: (value) {
-                    _searchGeneration++;
-                    setState(() {
-                      _searchResults = [];
-                      _isSearching = false;
-                    });
-                  },
-                  onSearchSubmitted: _onSearchChanged,
-                  nearbyOnly: _nearbySearch,
-                  locality: _searchLocality,
-                  onSearchScopeChanged: (nearby) {
-                    setState(() => _nearbySearch = nearby);
-                    if (_searchController.text.trim().isNotEmpty) {
-                      _onSearchChanged(_searchController.text);
-                    }
-                  },
-                  onSelectResult: (item) {
-                    setState(() => _isChoosingRoute = false);
-                    _selectSearchResult(item);
-                  },
-                  onClearSearch: () {
-                    _searchController.clear();
-                    _onSearchChanged('');
-                  },
-                  openDrawer: () => _scaffoldKey.currentState?.openDrawer(),
-                ),
+              ignoring: _isScreenLocked,
+              child: SearchPanel(
+                focusNode: _searchFocusNode,
+                searchController: _searchController,
+                isSearching: _isSearching,
+                searchResults: _searchResults,
+                onSearchChanged: (value) {
+                  _searchGeneration++;
+                  setState(() {
+                    _searchResults = [];
+                    _isSearching = false;
+                  });
+                },
+                onSearchSubmitted: _onSearchChanged,
+                nearbyOnly: _nearbySearch,
+                locality: _searchLocality,
+                onSearchScopeChanged: (nearby) {
+                  setState(() => _nearbySearch = nearby);
+                  if (_searchController.text.trim().isNotEmpty) {
+                    _onSearchChanged(_searchController.text);
+                  }
+                },
+                onSelectResult: (item) {
+                  setState(() => _isChoosingRoute = false);
+                  _selectSearchResult(item);
+                },
+                onClearSearch: () {
+                  _searchController.clear();
+                  _onSearchChanged('');
+                },
+                openDrawer: () => _scaffoldKey.currentState?.openDrawer(),
               ),
+            ),
             if ((!_isPreRideOpen || isTracking) &&
                 _searchResults.isEmpty &&
                 MediaQuery.viewInsetsOf(context).bottom == 0 &&

@@ -1,4 +1,5 @@
 import 'chat_attachment_cleanup.dart';
+import 'e2ee_identity_service.dart';
 import '../utils/chat_media_files.dart';
 
 import 'dart:async';
@@ -31,11 +32,63 @@ class ChatServiceException implements Exception {
 /// невозможен даже подделанным запросом. Новые сообщения приходят живьём
 /// через Realtime ([subscribe]).
 class ChatService {
-  ChatService._();
+  E2eeIdentityService? _identity;
+  E2eeIdentityService get encryption {
+    if (_overrideEncryption != null) return _overrideEncryption;
+    final owner = userId;
+    if (owner == null || _client == null) {
+      throw const E2eeException('Войдите в аккаунт.');
+    }
+    if (_identity?.owner != owner) {
+      _identity?.resetMemory();
+      _identity = E2eeIdentityService(_client!, owner);
+    }
+    return _identity!;
+  }
+
+  static String encryptedConversation(String a, String b) {
+    final ids = [a, b]..sort();
+    return 'dm:${ids.join(':')}';
+  }
+
+  final E2eeIdentityService? _overrideEncryption;
+  final SupabaseClient? _overrideClient;
+  ChatService._() : _overrideClient = null, _overrideEncryption = null;
   @visibleForTesting
-  ChatService.forTesting();
+  ChatService.forTesting({
+    SupabaseClient? client,
+    E2eeIdentityService? encryption,
+  }) : _overrideClient = client,
+       _overrideEncryption = encryption;
   static final ChatService _instance = ChatService._();
   factory ChatService() => _instance;
+  final Set<String> _protectedConversations = {};
+  Future<bool> isProtectedConversation(String peer) async {
+    final owner = userId;
+    if (owner == null || _client == null) {
+      throw const ChatServiceException('Войдите в аккаунт.');
+    }
+    final key = '$owner:$peer';
+    // Protection is monotonic. Never cache a negative result during rollout.
+    if (_protectedConversations.contains(key)) return true;
+    final ids = [owner, peer]..sort();
+    final row = await _client!
+        .from('chat_e2ee_conversations')
+        .select('low_user')
+        .eq('low_user', ids[0])
+        .eq('high_user', ids[1])
+        .maybeSingle()
+        .timeout(const Duration(seconds: 12));
+    if (owner != userId) throw const ChatServiceException('Аккаунт изменился.');
+    if (row != null) {
+      _protectedConversations.add(key);
+      if (_protectedConversations.length > 1000) {
+        _protectedConversations.remove(_protectedConversations.first);
+      }
+    }
+    return row != null;
+  }
+
   String? _channelUserId;
   int _unreadRequest = 0;
   final Set<String> _delivered = {};
@@ -106,6 +159,9 @@ class ChatService {
   }
 
   void resetSession() {
+    _protectedConversations.clear();
+    _identity?.resetMemory();
+    _identity = null;
     _signedUrls.clear();
     _signing.clear();
     _unreadRequest++;
@@ -121,7 +177,8 @@ class ChatService {
     unreadTotal.value = 0;
   }
 
-  static SupabaseClient? get _client {
+  SupabaseClient? get _client {
+    if (_overrideClient != null) return _overrideClient;
     try {
       return Supabase.instance.client;
     } catch (_) {
@@ -222,6 +279,52 @@ class ChatService {
     }
 
     try {
+      if (await isProtectedConversation(receiverId)) {
+        if (photoPath != null ||
+            videoPath != null ||
+            audioPath != null ||
+            routeAttachment != null) {
+          throw const ChatServiceException(
+            'В защищённом диалоге пока доступны текст и стикеры. Защищённые вложения ещё не подключены.',
+          );
+        }
+        messageId ??= newRideId();
+        if (retry) {
+          final existing = await fetchMessage(messageId);
+          if (existing != null &&
+              existing.senderId == id &&
+              existing.receiverId == receiverId) {
+            return existing;
+          }
+        }
+        final envelope = await encryption.encrypt(
+          id: messageId,
+          conversation: encryptedConversation(id, receiverId),
+          recipients: [receiverId],
+          payload: {
+            'body': cleanText.isEmpty ? null : cleanText,
+            'sticker': cleanSticker.isEmpty ? null : cleanSticker,
+          },
+        );
+        if (userId != id) {
+          throw const ChatServiceException('Аккаунт изменился.');
+        }
+        final row = await client
+            .from('chat_messages')
+            .insert({
+              'id': messageId,
+              'sender_id': id,
+              'receiver_id': receiverId,
+              'body': 'Зашифрованное сообщение · откройте новую UI Beta',
+              'encrypted_payload': envelope,
+              if (replyToId != null && replyToId.isNotEmpty)
+                'reply_to_id': replyToId,
+            })
+            .select()
+            .single()
+            .timeout(const Duration(seconds: 25));
+        return await _messageFromRow(Map<String, dynamic>.from(row));
+      }
       if (videoPosterPath != null) messageId ??= newRideId();
       if (retry && messageId != null) {
         final existing = await fetchMessage(messageId);
@@ -303,6 +406,8 @@ class ChatService {
           .single()
           .timeout(const Duration(seconds: 25));
       return await _messageFromRow(Map<String, dynamic>.from(inserted));
+    } on E2eeException catch (error) {
+      throw ChatServiceException(error.message);
     } on PostgrestException catch (error) {
       if (error.code == '23505' && messageId != null) {
         final existing = await fetchMessage(messageId);
@@ -311,6 +416,12 @@ class ChatService {
             existing.receiverId == receiverId) {
           return existing;
         }
+      }
+      if (error.code == '42501' &&
+          error.message.contains('E2EE_UPGRADE_REQUIRED')) {
+        throw const ChatServiceException(
+          'Диалог перешёл в защищённый режим. Повторите отправку; при необходимости восстановите ключ через меню чата.',
+        );
       }
       debugPrint('[ChatService] send ${error.code}: ${error.message}');
       throw const ChatServiceException(
@@ -450,6 +561,10 @@ class ChatService {
       return const [];
     }
     try {
+      final localSearch =
+          search != null &&
+          search.trim().isNotEmpty &&
+          await isProtectedConversation(friendId);
       Future<List<Map<String, dynamic>>> direction(
         String sender,
         String receiver,
@@ -465,7 +580,7 @@ class ChatService {
             'created_at.lt.$date,and(created_at.eq.$date,id.lt.${before.id})',
           );
         }
-        if (search != null && search.trim().isNotEmpty) {
+        if (!localSearch && search != null && search.trim().isNotEmpty) {
           final escaped = search
               .trim()
               .replaceAll(r'\', r'\\')
@@ -497,9 +612,22 @@ class ChatService {
       final selected = rows.take(limit).toList();
       final messages = resolveAttachments
           ? await _messagesFromRows(selected)
-          : selected.map(ChatMessage.fromRow).toList();
+          : await Future.wait(
+              selected.map(
+                (row) => _messageFromRow(row, resolveAttachments: false),
+              ),
+            );
       if (userId != id) return const [];
-      return messages.reversed.toList();
+      return (localSearch
+              ? messages.where(
+                  (message) => (message.body ?? '').toLowerCase().contains(
+                    search.trim().toLowerCase(),
+                  ),
+                )
+              : messages)
+          .toList()
+          .reversed
+          .toList();
     } catch (error) {
       debugPrint('[ChatService] conversation: $error');
       if (strict) {
@@ -589,6 +717,35 @@ class ChatService {
       throw const ChatServiceException('Введите текст до 4000 символов');
     }
     try {
+      final previous = await fetchMessage(messageId);
+      if (previous?.isEncrypted == true) {
+        if (previous == null ||
+            previous.senderId != id ||
+            !previous.isEncrypted ||
+            previous.decryptionFailed) {
+          throw const ChatServiceException(
+            'Можно изменять только свои расшифрованные защищённые сообщения.',
+          );
+        }
+        final envelope = await encryption.encrypt(
+          id: messageId,
+          conversation: encryptedConversation(id, previous.receiverId),
+          recipients: [previous.receiverId],
+          payload: {'body': clean, 'sticker': previous.sticker},
+        );
+        if (userId != id) {
+          throw const ChatServiceException('Аккаунт изменился.');
+        }
+        final row = await _client!
+            .from('chat_messages')
+            .update({'encrypted_payload': envelope})
+            .eq('id', messageId)
+            .eq('sender_id', id)
+            .select()
+            .single()
+            .timeout(const Duration(seconds: 15));
+        return await _messageFromRow(Map<String, dynamic>.from(row));
+      }
       final row = await _client!
           .from('chat_messages')
           .update({'body': clean})
@@ -598,6 +755,10 @@ class ChatService {
           .single()
           .timeout(const Duration(seconds: 15));
       return await _messageFromRow(Map<String, dynamic>.from(row));
+    } on E2eeException catch (error) {
+      throw ChatServiceException(error.message);
+    } on ChatServiceException {
+      rethrow;
     } catch (_) {
       throw const ChatServiceException('Не удалось изменить сообщение');
     }
@@ -616,9 +777,14 @@ class ChatService {
           .select()
           .inFilter('id', ids.toList())
           .timeout(const Duration(seconds: 15));
-      final resolved = rows
-          .map((row) => ChatMessage.fromRow(Map<String, dynamic>.from(row)))
-          .toList();
+      final resolved = await Future.wait(
+        rows.map(
+          (row) => _messageFromRow(
+            Map<String, dynamic>.from(row),
+            resolveAttachments: false,
+          ),
+        ),
+      );
       return {for (final message in resolved) message.id: message};
     } catch (error) {
       debugPrint('[ChatService] reply targets failed: $error');
@@ -767,9 +933,14 @@ class ChatService {
           .limit(limit)
           .timeout(const Duration(seconds: 15));
       if (userId != id) return [];
-      return rows
-          .map((row) => ChatMessage.fromRow(Map<String, dynamic>.from(row)))
-          .toList();
+      return await Future.wait(
+        rows.map(
+          (row) => _messageFromRow(
+            Map<String, dynamic>.from(row),
+            resolveAttachments: false,
+          ),
+        ),
+      );
     } on PostgrestException catch (error) {
       debugPrint('[ChatService] recent ${error.code}: ${error.message}');
       if (strict) rethrow;
@@ -796,8 +967,9 @@ class ChatService {
           .timeout(const Duration(seconds: 12));
       if (userId != owner) return {};
       for (final row in rows as List) {
-        final message = ChatMessage.fromRow(
+        final message = await _messageFromRow(
           Map<String, dynamic>.from(row as Map),
+          resolveAttachments: false,
         );
         if (message.senderId != owner && message.receiverId != owner) continue;
         final peer = message.senderId == owner
@@ -832,7 +1004,10 @@ class ChatService {
           .limit(1)
           .timeout(const Duration(seconds: 12));
       if (rows.isEmpty) return null;
-      return ChatMessage.fromRow(Map<String, dynamic>.from(rows.first));
+      return await _messageFromRow(
+        Map<String, dynamic>.from(rows.first),
+        resolveAttachments: false,
+      );
     } on PostgrestException catch (error) {
       debugPrint('[ChatService] latest ${error.code}: ${error.message}');
       if (strict) rethrow;
@@ -950,6 +1125,46 @@ class ChatService {
     Map<String, dynamic> row, {
     bool resolveAttachments = true,
   }) async {
+    if (row['encrypted_payload'] is Map) {
+      final owner = userId;
+      if (owner == null ||
+          (row['sender_id'] != owner && row['receiver_id'] != owner)) {
+        throw const ChatServiceException('Сообщение другого аккаунта.');
+      }
+      final resolved = Map<String, dynamic>.from(row);
+      resolved['body'] = 'Не удалось расшифровать. Откройте ключи переписки.';
+      resolved['sticker'] = null;
+      resolved['e2ee_failed'] = true;
+      try {
+        final payload = await encryption.decrypt(
+          id: row['id'] as String,
+          sender: row['sender_id'] as String,
+          conversation: encryptedConversation(
+            row['sender_id'] as String,
+            row['receiver_id'] as String,
+          ),
+          envelope: Map<String, dynamic>.from(row['encrypted_payload'] as Map),
+        );
+        if (payload.keys.any((k) => k != 'body' && k != 'sticker') ||
+            (payload['body'] != null &&
+                (payload['body'] is! String ||
+                    (payload['body'] as String).length > 4000)) ||
+            (payload['sticker'] != null &&
+                (payload['sticker'] is! String ||
+                    (payload['sticker'] as String).length > 64))) {
+          throw const FormatException('Invalid private payload');
+        }
+        resolved['body'] = payload['body'];
+        resolved['sticker'] = payload['sticker'];
+        resolved['e2ee_failed'] = false;
+      } catch (_) {
+        /* Never show ciphertext as text or fall back to an open body. */
+      }
+      if (userId != owner) {
+        throw const ChatServiceException('Аккаунт изменился.');
+      }
+      return ChatMessage.fromRow(resolved);
+    }
     if (!resolveAttachments) return ChatMessage.fromRow(row);
     final resolved = Map<String, dynamic>.from(row);
     resolved['photo_reference'] = row['photo_url'];
@@ -1078,6 +1293,8 @@ class ChatService {
     }
     if (userId != owner) return [];
     Future<ChatMessage> convert(Map<String, dynamic> row) async {
+      if (row['encrypted_payload'] is Map)
+        return _messageFromRow(row, resolveAttachments: false);
       final resolved = Map<String, dynamic>.from(row);
       resolved['photo_reference'] = row['photo_url'];
       resolved['audio_reference'] = row['audio_url'];

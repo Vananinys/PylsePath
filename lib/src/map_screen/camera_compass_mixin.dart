@@ -5,7 +5,10 @@ part of '../../main.dart';
 mixin _CameraCompassMixin on _MapScreenStateBase {
   /// Put the current position in the visible map, above the workout panel.
   void _keepPositionAbovePanel() {
-    if (!_isMapReady || !_navigationController.isFollowingUser) return;
+    if (!_isMapReady ||
+        _recenter.isAnimating ||
+        !_navigationController.isFollowingUser)
+      return;
     final tracking =
         _navigationController.isWorkoutActive ||
         _navigationController.isWorkoutPaused;
@@ -98,42 +101,34 @@ mixin _CameraCompassMixin on _MapScreenStateBase {
 
   @override
   void _setCameraLockMode(CameraLockMode mode) {
-    debugPrint('[CameraLockMode] switching to $mode');
-    setState(() {
-      _cameraLockMode = mode;
-    });
+    _recenter.cancel();
+    setState(() => _cameraLockMode = mode);
+    if (_isMapReady && mode.isFollowing) {
+      _recenter.start(
+        target: () => _displayPosition.value,
+        zoom: NavigationPreferences.instance.followZoom,
+        rotation: () => mode.isRotating ? -_currentHeading : 0,
+        offset: _userCameraOffset,
+        reducedMotion: MediaQuery.of(context).disableAnimations,
+      );
+    }
     _navigationController.setFollowingUser(mode.isFollowing);
     _navigationController.setAutoRotateMap(mode.isRotating);
+  }
 
-    if (!mode.isRotating && mode.isFollowing && _isMapReady) {
-      // «Следовать» = «Север вверху»: гасим накопленный поворот, иначе после
-      // followAndHeading карта остаётся повёрнутой на -heading и «север вверху»
-      // на самом деле севером вверху не является.
-      _mapController.rotate(0.0);
-    }
-
-    // Если режим free, карта не следует за пользователем
-    if (mode == CameraLockMode.free) {
-      // Ничего не делаем, пользователь сам управляет картой
-    } else if (mode.isFollowing) {
-      if (!_isMapReady) return;
-      // Переместить карту к текущему местоположению.
-      // Знак поворота: в flutter_map положительный rotation крутит карту
-      // по часовой стрелке (Transform.rotate в экранных координатах), поэтому
-      // «курс вверх» — это ровно -heading.
-      if (mode.isRotating) {
-        _mapController.moveAndRotate(
-          _displayPosition.value,
-          NavigationPreferences.instance.followZoom,
-          -_currentHeading,
-        );
-      } else {
-        _mapController.move(
-          _displayPosition.value,
-          NavigationPreferences.instance.followZoom,
-        );
-      }
-    }
+  Offset _userCameraOffset() {
+    final tracking =
+        _navigationController.isWorkoutActive ||
+        _navigationController.isWorkoutPaused;
+    if (!tracking) return Offset.zero;
+    final height = MediaQuery.sizeOf(context).height;
+    final top = _navigationController.isNavigating ? 240.0 : 130.0;
+    return Offset(
+      0,
+      ((top - _workoutHudHeight) / 2)
+          .clamp(-height * .3, height * .3)
+          .toDouble(),
+    );
   }
 
   /// Горячий канал позиции: императивно двигаем камеру в режиме следования.
@@ -141,7 +136,6 @@ mixin _CameraCompassMixin on _MapScreenStateBase {
   void _onPositionChanged() {
     if (!mounted) return;
     _compassService.updateGpsBearing(_navigationController.currentGpsHeading);
-    _displayPosition.update(_navigationController.positionNotifier.value);
     if (_centerOnNextGpsFix &&
         _navigationController.gpsSignal.value
                 .checkedAt(DateTime.now())
@@ -151,10 +145,14 @@ mixin _CameraCompassMixin on _MapScreenStateBase {
       _centerOnNextGpsFix = false;
       _setCameraLockMode(CameraLockMode.follow);
     }
+    _displayPosition.update(_navigationController.positionNotifier.value);
   }
 
   void _onDisplayedPositionChanged() {
-    if (!_isMapReady || !_navigationController.isFollowingUser) return;
+    if (!_isMapReady ||
+        _recenter.isAnimating ||
+        !_navigationController.isFollowingUser)
+      return;
     final bool rotateMap =
         _cameraLockMode == CameraLockMode.followAndHeading &&
         _compassService.hasValidHeading;
@@ -173,7 +171,10 @@ mixin _CameraCompassMixin on _MapScreenStateBase {
   /// Горячий канал азимута: поворот камеры в режиме «по направлению».
   void _onHeadingChanged() {
     _currentHeading = _navigationController.headingListenable.value;
-    if (!_isMapReady || !_navigationController.isFollowingUser) return;
+    if (!_isMapReady ||
+        _recenter.isAnimating ||
+        !_navigationController.isFollowingUser)
+      return;
     if (_cameraLockMode != CameraLockMode.followAndHeading) return;
 
     _mapController.moveAndRotate(
@@ -193,7 +194,9 @@ mixin _CameraCompassMixin on _MapScreenStateBase {
     // последний валидный угол (или включит эмуляцию).
     _compassService.updateGpsBearing(_navigationController.currentGpsHeading);
 
-    if (_navigationController.isFollowingUser && _isMapReady) {
+    if (_navigationController.isFollowingUser &&
+        _isMapReady &&
+        !_recenter.isAnimating) {
       // Источник истины по углу — _currentHeading (CompassService), а не
       // navigationController.currentHeading: у второго нет fallback-логики,
       // и он «сбрасывал» карту на север при нулях от датчиков.
@@ -249,14 +252,9 @@ mixin _CameraCompassMixin on _MapScreenStateBase {
         );
         return;
       }
-      _displayPosition.update(_navigationController.currentLocation);
+      _centerOnNextGpsFix = false;
       _setCameraLockMode(CameraLockMode.follow);
-      if (_isMapReady) {
-        _mapController.move(
-          _navigationController.currentLocation,
-          NavigationPreferences.instance.followZoom,
-        );
-      }
+      _displayPosition.update(_navigationController.currentLocation);
       await _initCompass();
     } catch (error) {
       if (!mounted) return;

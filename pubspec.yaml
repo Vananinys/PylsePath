@@ -1,7 +1,7 @@
 name: pulsepath
 description: "PulsePath — мобильный навигатор с картой CartoDB Positron."
 publish_to: 'none'
-version: 1.16.17-design.9+135
+version: 1.16.18+136
 
 environment:
   sdk: '>=3.13.0 <4.0.0'
@@ -23,6 +23,9 @@ dependencies:
   # Сеть
   http: ^1.2.2
   crypto: ^3.0.7
+  cryptography: 2.9.0
+  flutter_secure_storage: 10.3.4
+  sodium: 4.1.2+1
   # Фото профиля: выбор из галереи + постоянный каталог для копии файла
   image_picker: ^1.1.2
   video_player: 2.11.1

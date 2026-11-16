@@ -30,6 +30,14 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pulsepath/privacy")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "secureScreen") {
+                    if (call.arguments == true) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                    else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                    result.success(null)
+                } else result.notImplemented()
+            }
         RideMediaExport(this).attach(flutterEngine.dartExecutor.binaryMessenger)
         VideoPreviewBridge(this).attach(flutterEngine.dartExecutor.binaryMessenger)
         networkStatus?.close()

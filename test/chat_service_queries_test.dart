@@ -39,6 +39,14 @@ void main() {
           (_) async => support.path,
         );
     final client = MockClient((request) async {
+      if (request.url.path.endsWith('/chat_e2ee_conversations')) {
+        return http.Response(
+          '[]',
+          200,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        );
+      }
       requests.add(request);
       if (request.url.path.endsWith('/token')) {
         final exp = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
