@@ -62,15 +62,11 @@ class ChatService {
        _overrideEncryption = encryption;
   static final ChatService _instance = ChatService._();
   factory ChatService() => _instance;
-  final Set<String> _protectedConversations = {};
   Future<bool> isProtectedConversation(String peer) async {
     final owner = userId;
     if (owner == null || _client == null) {
       throw const ChatServiceException('Войдите в аккаунт.');
     }
-    final key = '$owner:$peer';
-    // Protection is monotonic. Never cache a negative result during rollout.
-    if (_protectedConversations.contains(key)) return true;
     final ids = [owner, peer]..sort();
     final row = await _client!
         .from('chat_e2ee_conversations')
@@ -80,12 +76,6 @@ class ChatService {
         .maybeSingle()
         .timeout(const Duration(seconds: 12));
     if (owner != userId) throw const ChatServiceException('Аккаунт изменился.');
-    if (row != null) {
-      _protectedConversations.add(key);
-      if (_protectedConversations.length > 1000) {
-        _protectedConversations.remove(_protectedConversations.first);
-      }
-    }
     return row != null;
   }
 
@@ -94,6 +84,7 @@ class ChatService {
   final Set<String> _delivered = {};
   final Map<String, ({String url, DateTime expires})> _signedUrls = {};
   final Map<String, Future<String?>> _signing = {};
+  bool chatDeleteMediaCleanupPending = false;
   late final ChatAttachmentCleanup _attachmentCleanup = ChatAttachmentCleanup(
     currentOwner: () => userId,
     messageExists: (owner, id) async =>
@@ -159,7 +150,6 @@ class ChatService {
   }
 
   void resetSession() {
-    _protectedConversations.clear();
     _identity?.resetMemory();
     _identity = null;
     _signedUrls.clear();
@@ -863,6 +853,48 @@ class ChatService {
     } catch (error) {
       debugPrint('[ChatService] delete failed: $error');
       return false;
+    }
+  }
+
+  /// Deletes the full direct conversation on the server and resets its E2EE
+  /// lock, so the participants can start a fresh conversation.
+  Future<bool> deleteConversation(String peerId) async {
+    final client = _client;
+    final owner = client?.auth.currentUser?.id;
+    if (client == null || owner == null || peerId == owner) return false;
+    try {
+      chatDeleteMediaCleanupPending = false;
+      final result = await client.functions
+          .invoke('delete-chat', body: {'peer_id': peerId})
+          .timeout(const Duration(seconds: 90));
+      if (userId != owner) return false;
+      if (result.data is! Map || result.data['success'] != true) return false;
+      chatDeleteMediaCleanupPending =
+          result.data['media_cleanup_complete'] != true;
+      _signedUrls.clear();
+      unawaited(retryAttachmentCleanup());
+      unawaited(refreshUnread());
+      return true;
+    } catch (error) {
+      debugPrint('[ChatService] conversation delete failed: $error');
+      return false;
+    }
+  }
+
+  Future<void> flushDeletedChatMedia() async {
+    final client = _client;
+    final owner = client?.auth.currentUser?.id;
+    if (client == null || owner == null) return;
+    try {
+      await client.functions.invoke(
+        'delete-chat',
+        body: {'cleanup_only': true},
+      );
+      if (userId != owner) return;
+    } catch (error) {
+      debugPrint(
+        '[ChatService] pending attachment cleanup deferred: ${error.runtimeType}',
+      );
     }
   }
 

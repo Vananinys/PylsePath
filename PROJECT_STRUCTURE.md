@@ -6,7 +6,7 @@ Flutter-приложение для карт, маршрутов, записи �
 
 ## Карта функций
 
-Мессенджер: `lib/services/chat_service.dart`, `lib/screens/chat_screen.dart`, `lib/screens/chats_list_screen.dart`; фото и постоянный кеш — `lib/widgets/chat_photo.dart`, `lib/data/app_image_cache.dart` и условные платформенные реализации; видимость диалога — `lib/utils/chat_route_observer.dart`; пакетные превью с RLS — `tools/chat_latest_for_friends.sql`.
+Мессенджер: `lib/services/chat_service.dart`, `lib/screens/chat_screen.dart`, `lib/screens/chats_list_screen.dart`; фото и постоянный кеш — `lib/widgets/chat_photo.dart`, `lib/data/app_image_cache.dart` и условные платформенные реализации; видимость диалога — `lib/utils/chat_route_observer.dart`; пакетные превью с RLS — `tools/chat_latest_for_friends.sql`; очистка диалога, E2EE-блокировки и Storage-вложений — `supabase/migrations/*_chat_conversation_management.sql`, `supabase/migrations/*_chat_media_cleanup_queue.sql`, `supabase/functions/delete-chat/`.
 
 Совместимость защищённых диалогов v1: `services/e2ee_identity_service.dart`, `services/e2ee_box_codec.dart`, `data/e2ee_secret_store.dart`, `data/e2ee_recovery_vault.dart`; восстановление ключа из отдельной UI Beta — `screens/e2ee_keys_screen.dart`. ChatService проверяет серверный режим перед отправкой; защита сервера не отключается. Вложения в защищённых диалогах пока не поддерживаются.
 

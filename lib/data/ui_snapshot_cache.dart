@@ -45,4 +45,13 @@ class UiSnapshotCache {
       // A disposable cache must never prevent loading network data.
     }
   }
+
+  Future<void> clear() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(key);
+    } catch (_) {
+      // A disposable cache must never prevent the requested action.
+    }
+  }
 }

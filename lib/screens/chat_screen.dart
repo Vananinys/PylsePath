@@ -2,6 +2,8 @@ import '../widgets/community_post_chat_link.dart';
 import '../widgets/swipe_to_reply.dart';
 import '../widgets/chat_message_text.dart';
 import '../data/chat_local_store.dart';
+import '../data/hidden_chats_store.dart';
+import '../data/ui_snapshot_cache.dart';
 import '../data/user_scope.dart';
 import '../utils/ride_id.dart';
 import '../widgets/chat_photo.dart';
@@ -186,6 +188,7 @@ class _ChatScreenState extends State<ChatScreen>
   List<ChatMessage> _messages = [];
   final Map<String, ChatMessage> _replyTargets = {};
   bool _isLoading = true;
+  bool _deletingConversation = false;
   bool _stickerPanelOpen = false;
   String _stickerCategory = 'Спорт';
 
@@ -1250,6 +1253,10 @@ class _ChatScreenState extends State<ChatScreen>
                   ),
                 );
                 if (mounted) await _loadMessagesWithReactions();
+              } else if (action == 'clear') {
+                await _confirmConversationRemoval(hideChat: false);
+              } else if (action == 'delete_chat') {
+                await _confirmConversationRemoval(hideChat: true);
               } else {
                 _toggleBlock();
               }
@@ -1266,6 +1273,15 @@ class _ChatScreenState extends State<ChatScreen>
                       ? 'Разблокировать сообщения'
                       : 'Заблокировать сообщения',
                 ),
+              ),
+              const PopupMenuDivider(),
+              const PopupMenuItem(
+                value: 'clear',
+                child: Text('Очистить переписку'),
+              ),
+              const PopupMenuItem(
+                value: 'delete_chat',
+                child: Text('Удалить чат'),
               ),
             ],
           ),
@@ -1446,6 +1462,82 @@ class _ChatScreenState extends State<ChatScreen>
         ],
       ),
     );
+  }
+
+  Future<void> _confirmConversationRemoval({required bool hideChat}) async {
+    if (_deletingConversation) return;
+    final remove = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(hideChat ? 'Удалить чат?' : 'Очистить переписку?'),
+        content: Text(
+          hideChat
+              ? 'Все сообщения будут удалены у вас и друга. Чат исчезнет из вашего списка и появится снова при новом сообщении.'
+              : 'Все сообщения будут удалены у вас и друга. Старые ключи не понадобятся: защищённый режим этой переписки будет сброшен.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(hideChat ? 'Удалить' : 'Очистить'),
+          ),
+        ],
+      ),
+    );
+    if (remove != true || !mounted) return;
+    setState(() => _deletingConversation = true);
+    final ok = await _chatService.deleteConversation(widget.friend.id);
+    if (!ok) {
+      if (mounted) {
+        setState(() => _deletingConversation = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Не удалось удалить переписку с сервера.'),
+          ),
+        );
+      }
+      return;
+    }
+    try {
+      await _store.clearConversation();
+      await UiSnapshotCache('chat_dialogs', _screenOwner).clear();
+      if (hideChat) {
+        await HiddenChatsStore(_screenOwner).hide(widget.friend.id);
+      }
+      if (!mounted) return;
+      setState(() {
+        _messages = [];
+        _searchMessages = [];
+        _replyTargets.clear();
+        _inputController.clear();
+        _replyingTo = null;
+        _hasMore = false;
+      });
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      if (_chatService.chatDeleteMediaCleanupPending) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Сообщения удалены. Удаление некоторых вложений будет повторено автоматически.',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _deletingConversation = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Переписка удалена с сервера, но локальную копию очистить не удалось.',
+          ),
+        ),
+      );
+    }
   }
 
   ImageProvider? _avatarImage(String? url) {

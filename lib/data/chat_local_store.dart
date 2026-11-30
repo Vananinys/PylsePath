@@ -136,4 +136,14 @@ class ChatLocalStore {
         : await prefs.setString('${_key}_draft', draft);
     if (!ok) throw StateError('Не удалось сохранить черновик сообщения');
   });
+
+  /// Removes this account's copy of the conversation, recovery queue and draft.
+  Future<void> clearConversation() => _serial(() async {
+    _requireOwner();
+    final prefs = await SharedPreferences.getInstance();
+    _requireOwner();
+    for (final key in [_key, _recoveryKey, '${_key}_draft']) {
+      if (prefs.containsKey(key)) await prefs.remove(key);
+    }
+  });
 }

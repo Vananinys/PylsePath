@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../data/ui_snapshot_cache.dart';
 import '../data/user_scope.dart';
+import '../data/hidden_chats_store.dart';
 
 import 'package:flutter/material.dart';
 
@@ -32,6 +33,7 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
   bool _loadingRemote = false;
   bool _refreshPending = false;
   final String? _owner = UserScope.currentUserId();
+  late final HiddenChatsStore _hiddenChats = HiddenChatsStore(_owner);
 
   @override
   void initState() {
@@ -111,6 +113,7 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
   }
 
   Future<void> _load() async {
+    unawaited(_chatService.flushDeletedChatMedia());
     if (_loadingRemote) {
       _refreshPending = true;
       return;
@@ -118,6 +121,7 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
     _loadingRemote = true;
     final cache = UiSnapshotCache('chat_dialogs', _owner);
     if (_isLoading) {
+      final hidden = await _hiddenChats.read();
       final rows = await cache.read();
       if (!mounted || UserScope.currentUserId() != _owner) {
         _loadingRemote = false;
@@ -127,6 +131,12 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
         try {
           setState(() {
             _dialogs = rows
+                .where((row) {
+                  final friend = FriendProfile.fromRow(
+                    Map<String, dynamic>.from(row['friend'] as Map),
+                  );
+                  return !hidden.containsKey(friend.id);
+                })
                 .map(
                   (row) => _DialogEntry(
                     friend: FriendProfile.fromRow(
@@ -159,8 +169,21 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
         friends.map((f) => f.id).toList(),
       );
 
+      final hidden = await _hiddenChats.read();
+      final newlyVisible = <String>[];
+
       final dialogs =
           friends
+              .where((friend) {
+                final hiddenAt = hidden[friend.id];
+                if (hiddenAt == null) return true;
+                final last = lastByFriend[friend.id];
+                if (last != null && last.createdAt.isAfter(hiddenAt)) {
+                  newlyVisible.add(friend.id);
+                  return true;
+                }
+                return false;
+              })
               .map(
                 (friend) => _DialogEntry(
                   friend: friend,
@@ -178,6 +201,9 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
             });
 
       if (!mounted || UserScope.currentUserId() != _owner) return;
+      for (final peer in newlyVisible) {
+        unawaited(_hiddenChats.unhide(peer));
+      }
       setState(() {
         _error = null;
         _dialogs = dialogs;
